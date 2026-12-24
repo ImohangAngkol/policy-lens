@@ -39,46 +39,108 @@ function reset() {
   $("count").textContent = Array.from(editor.value).length.toLocaleString() + " / 60,000 characters";
   say("Check the captured section before analyzing.");
 }
-editor.oninput = reset;
+let sourcePort;
+let sourceName = "Manual input";
 
-function capture() {
-  const links = [];
-  for (const a of document.links) {
-    const label = (a.innerText || a.getAttribute("aria-label") || "").trim();
-    if (!/privacy|terms|agreement|cookie policy/i.test(label + " " + a.pathname)) continue;
-    if (!/^https?:$/.test(a.protocol) || a.username || a.password || links.some(l => l.url === a.href)) continue;
-    links.push({label:label.slice(0,80),url:a.href});
-    if (links.length === 10) break;
+function notify(title, info, done = false, button = "View full report ↗") {
+  if (!sourcePort) return;
+  const top = report?.findings[0];
+  try {
+    sourcePort.postMessage({title,info,done,button,
+      score:top?.score ?? null, severity:top?.severity,
+      percent:report ? Math.floor(report.covered * 100 / report.characters) : null});
+  } catch { sourcePort = null; }
+}
+
+editor.oninput = () => {
+  if (sourcePort) {
+    sourcePort.disconnect();
+    sourcePort = null;
   }
-  const selected = getSelection()?.toString().trim();
-  const content = selected || (document.querySelector("main,article") || document.body).innerText;
-  return {site:location.host, links, selected:!!selected, text:content.length <= 60000 ? content : ""};
+  sourceName = "Edited or pasted text";
+  reset();
+};
+
+function receiveSource(tabId,token) {
+  return new Promise((resolve,reject)=>{
+    const port = chrome.tabs.connect(tabId,{name:"lens:" + token,frameId:0});
+    sourcePort = port;
+    const timeout = setTimeout(()=>{port.disconnect(); reject(Error("Source timed out"));},20000);
+    port.onDisconnect.addListener(()=>{
+      void chrome.runtime.lastError;
+      clearTimeout(timeout);
+      if (sourcePort === port) sourcePort = null;
+      reject(Error("Source page closed"));
+    });
+    port.onMessage.addListener(data=>{
+      if (data.type === "focus") {
+        chrome.tabs.getCurrent().then(async tab => {
+          if (!tab) return;
+          await chrome.tabs.update(tab.id,{active:true});
+          await chrome.windows.update(tab.windowId,{focused:true});
+        }).catch(()=>{});
+        return;
+      }
+      clearTimeout(timeout);
+      resolve(data);
+    });
+  });
 }
 
 async function load() {
   editor.disabled = scan.disabled = true;
   try {
     $("key").value = (await chrome.storage.session.get("key")).key || "";
-    const [page] = await chrome.scripting.executeScript({
-      target:{tabId:Number(location.hash.slice(1))}, func:capture
-    });
-    const data = page.result;
-    $("site").textContent = data.site + (data.selected ? " · Selection" : " · Visible page text") +
-      (data.links.length ? " · Open a policy below, then click Policy Lens on that tab." : "");
-    for (const link of data.links) {
-      const a = document.createElement("a");
-      a.href = link.url;
-      a.rel = "noopener noreferrer";
-      a.target = "_blank";
-      a.textContent = (link.label || "View policy") + " ↗ " + new URL(link.url).host;
-      $("links").append(a);
+    const target = /^#(\d+)\/([0-9a-f]{32})$/.exec(location.hash);
+    if (!target) {
+      $("site").textContent = "Manual review · Paste a policy below.";
+      reset();
+      return;
     }
-    editor.value = data.text;
+    say("Reading the selected policy…");
+    const data = await receiveSource(Number(target[1]),target[2]);
+    sourceName = data.site + " · " + data.label;
+    $("site").textContent = sourceName;
+    let text = data.text, preview = data.preview;
+    if (data.url) {
+      const link = document.createElement("a");
+      link.href = data.url;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      link.textContent = "Open original policy ↗";
+      $("links").append(link);
+      // Inert document, never insert downloaded HTML into the review page.
+      if (data.html) {
+        const doc = new DOMParser().parseFromString(data.html,"text/html");
+        const extracted = PolicyDetector.extract(doc,data.url,data.kind);
+        if (extracted?.kind === data.kind) {
+          text = extracted.text;
+          preview = extracted.truncated;
+        }
+      }
+      if (!text) {
+        reset();
+        say("Open the original policy and click Policy Lens there. This link may redirect, require JavaScript or need a sign-in.");
+        notify("Open the original policy","This link needs a direct visit. Open it from the report tab.",true,"Open review tab ↗");
+        return;
+      }
+    }
+    editor.value = text || "";
     reset();
-    if (!data.text) say("No text captured or page too large. Select a shorter passage or paste it.");
+    if (!text || preview || !$("key").value) {
+      const long = text && preview && text.length >= 60000;
+      const message = long ? "Only the first 60,000 characters fit. Review the rest separately." :
+        !text ? "Paste the passage to review." : "Check the selected text before analyzing.";
+      say(message + (!$("key").value ? " Enter the pairing code from start.cmd." : ""));
+      notify($("key").value ? "Check the preview" : "Pair Policy Lens",
+        $("key").value ? message : "Enter the code only in the extension's review tab.",true,"Open review tab ↗");
+      return;
+    }
+    await run(false);
   } catch {
-    $("site").textContent = "Page unavailable. Paste the policy below.";
     reset();
+    $("site").textContent = "Source unavailable. Reopen Policy Lens on the website or paste text here.";
+    notify("Source unavailable","Review a selected passage manually.",true);
   } finally {
     editor.disabled = scan.disabled = false;
   }
@@ -175,7 +237,7 @@ async function run(resume) {
     reset();
     queue = sections(chars);
     report = {version:"PLSS draft 1.0",model:"qwen3:1.7b",date:new Date().toISOString(),
-      source:$("site").textContent.split(" · ")[0],scope:"Editable submitted text only",
+      source:sourceName,scope:"Editable submitted text only",
       characters:chars.length,covered:0,discarded:0,partial:true,limit:false,findings:[],message:""};
   }
   controller = new AbortController();
@@ -195,6 +257,7 @@ async function run(resume) {
     $("stage").textContent = "Preparing local model";
     $("connection").textContent = "Connecting…";
     say("The first startup may take a minute. Your text is still in this tab.");
+    notify("Warming up Qwen3","Keep the report tab open while your local model starts.");
     await request("prepare",{},key);
     $("connection").textContent = "Qwen3 · Connected";
     await chrome.storage.session.set({key}).catch(()=>{});
@@ -204,6 +267,7 @@ async function run(resume) {
       $("stage").textContent = "Section " + (completed+1) + " of " + (completed+queue.length);
       say(depth ? "Retrying a shorter passage. Completed sections are preserved." :
         "Checking clauses and supporting evidence. Progress updates after each section.");
+      notify("Reviewing your policy",$("stage").textContent + " · " + report.findings.length + " findings so far");
       let chunk;
       try {
         chunk = await request("analyze",{text:chars.slice(start,end).join("")},key);
@@ -249,6 +313,13 @@ async function run(resume) {
     $("status").className = report.partial ? "warn" : "";
     say(report.message);
     render();
+    const total = report.findings.length;
+    const categories = [...new Set(report.findings.map(f=>f.category))].slice(0,3).join(", ");
+    const info = queue.length ? report.message :
+      total ? total + (total === 1 ? " potential concern" : " potential concerns") + " · " + categories :
+      report.partial ? report.message : "No verified concerns found. Check the original terms before deciding.";
+    notify(queue.length ? "Review paused" : report.partial ? "Partial review" : "Review complete",
+      info,true,queue.length ? "Open report to resume ↗" : "View full report ↗");
   }
 }
 
