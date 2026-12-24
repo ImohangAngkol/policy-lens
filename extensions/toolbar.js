@@ -26,8 +26,8 @@ async function start() {
   const close = () => window.close();
   const ui = LensCard.mount(document.getElementById("panel"),{
     close,settings,enabled,
-    async pick(id) {
-      if (ready) await call({type:"lens:pick",id});
+    async pick(id,mode) {
+      if (ready) await call({type:"lens:pick",id,mode});
       else await chrome.tabs.create({url:chrome.runtime.getURL("popup.html")});
       close();
     },
@@ -40,6 +40,7 @@ async function start() {
       target:{tabId:tab.id},files:["detector.js","card.js","guard.js"]
     });
     const state = await call({type:"lens:state"});
+    state.mode = (await chrome.storage.local.get("scanMode")).scanMode;
     ready = true;
     ui.render(state);
   } catch {

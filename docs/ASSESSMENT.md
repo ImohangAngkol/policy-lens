@@ -48,7 +48,7 @@ Only use the bundled fictional site and your own local service. No external acco
 |T9|On demo click I agree, Cancel, then repeat with OK.|Cancel retains original button. OK allows only the simulated action.|
 |T10|Repeat the same four metric values on paper and compare to the vector in the report.|Same sum for identical inputs. Record model variation separately.|
 
-For each failure document why the control failed and repeat after remediation. Retain negative results. For AI evaluation use a separate human-labeled sample of authorized documents, split by document family. Compare keyword matching against Policy Lens using false positives, missed concerns, precision, recall, unknown rate and latency. Measure score error only on comparable scored cases and report sample size. No accuracy estimate is established yet.
+For each failure document why the control failed and repeat after remediation. Retain negative results. For AI evaluation use a separate human-labeled sample of authorized documents, split by document family. Compare keyword matching against Policy Lens using false positives, missed concerns, precision, recall, unknown rate and latency. Measure score error only on comparable scored cases and report sample size. No accuracy estimate is established yet. For v0.6, compare the same passages across Fast and Deep, keep the PLSS rules fixed, and identify each run by the actual model tag. Exclude fallback runs from comparisons of the requested models. Separate cold-start and warm timings. Record human judgments of whether each metric is justified even when its text matches.
 
 ## F–I · originality, documentation, defense and teamwork (30)
 
@@ -58,6 +58,6 @@ Defense sequence: explain the assets and threat model, show the fictional signup
 
 For each of 3–6 members record actual responsibilities, linked commits or artifacts, reviews, due dates, completion dates and a live explanation. Each member demonstrates their contribution. Peer reviews exclude self, use evidence and score responsibilities /3, quality /3, teamwork /2 and accountability /2. Submit on time.
 
-AI disclosure draft: OpenAI ChatGPT/Codex assisted with planning, code generation, rubric mapping, scoring design and draft documentation. Ollama runs Qwen3 1.7B for clause analysis. The team must correct this disclosure for actual use and be able to explain submitted work. Record contributions honestly.
+AI disclosure draft: OpenAI ChatGPT/Codex assisted with planning, code generation, rubric mapping, scoring design and draft documentation. Ollama runs Qwen3 1.7B or Qwen3 4B Instruct for clause analysis. The report records the actual model and startup fallback. The team must correct this disclosure for actual use and be able to explain submitted work. Record contributions honestly.
 
 Sources: supplied Final Project Grading Rubric, Indicator Score Breakdown and Final Project Evaluation Sheet. Technical references: https://developer.chrome.com/docs/extensions/develop/concepts/activeTab · https://docs.ollama.com/capabilities/structured-outputs · https://huggingface.co/Qwen/Qwen3-1.7B

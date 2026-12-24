@@ -18,6 +18,9 @@
     h2 {margin:0 0 8px;font-weight:700;font-size:24px;line-height:1.2;letter-spacing:-.65px}
     p {margin:0 0 15px;color:#bfd0df;overflow-wrap:anywhere}
     .box,select {display:block;border-radius:11px;background:#142e4b;color:white;padding:12px 14px;width:100%;border:1px solid #334e69;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+    .mode {display:block;margin-top:12px;color:#c7d9eb;font-size:12px}
+    .mode[hidden] {display:none}
+    .mode select {padding:9px 12px;margin-top:4px;background:#0b243e}
     .detail {font-size:12px;margin:6px 0 0;color:#a8c0d3}
     .action {justify-content:center;background:#47e4bc;color:#042c34;width:100%;font-weight:700;border-radius:11px;padding:12px;margin:17px 0 10px;font-size:15px}
     .action:hover {background:#78f0d2}
@@ -91,7 +94,16 @@
       body.replaceChildren(node("div",site,"domain"));
       const row = node("div","","linkrow");
       if (progress && !progress.done) body.setAttribute("aria-live","polite");
-      const manual = () => actions.pick("manual");
+      const mode = node("select");
+      const modeLabel = node("label","Scan mode","mode");
+      for (const [id,name] of [["fast","Fast Scan · Qwen3 1.7B"],["deep","Deep Scan · Qwen3 4B"]]) {
+        const option = node("option",name);
+        option.value = id;
+        mode.append(option);
+      }
+      mode.value = state.mode === "deep" ? "deep" : "fast";
+      modeLabel.append(mode);
+      const manual = () => actions.pick("manual",mode.value);
       if (progress) {
         body.append(node("h2",progress.title),node("p",progress.info));
         if (progress.score != null) {
@@ -108,7 +120,7 @@
         }
         body.append(button(progress.button || "View full report ↗",actions.focus,"action"));
         if (progress.done) row.append(button("Choose another policy",actions.reset));
-        row.append(node("span","Local AI · PLSS 1.0"));
+        row.append(node("span",progress.engine || "Local AI · PLSS 1.0"));
       } else if (choices.length) {
         body.append(node("h2","Before you agree"),node("p","Check how your data is shared, what you may pay and which rights are affected."));
         const picker = node(choices.length > 1 ? "select" : "div","","box");
@@ -121,15 +133,16 @@
         }
         const selected = () => choices[picker.selectedIndex] || choices[0];
         const detail = node("p","","detail");
-        const go = button("",() => actions.pick(selected().id),"action");
+        const go = button("",() => actions.pick(selected().id,mode.value),"action");
         function update() {
           const choice = selected();
+          modeLabel.hidden = Boolean(choice.external);
           detail.textContent = choice.detail;
           go.textContent = choice.external ? "Open policy ↗" : choice.preview ? "Preview passage →" : "Analyze policy →";
         }
         picker.onchange = update;
         update();
-        body.append(picker,detail,go);
+        body.append(picker,detail,modeLabel,go);
         row.append(button("Manual review",manual),node("span","Local AI review"));
       } else {
         body.append(node("h2","No policy detected"),node("p","Open the site's terms, select a passage, or paste text into a manual review."),

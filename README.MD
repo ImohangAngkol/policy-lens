@@ -1,41 +1,113 @@
-# Policy Lens · v0.5.0 classroom release candidate
+# Policy Lens
 
-Policy Lens helps people review English website terms before sharing information or accepting an agreement. It runs on a Windows computer with Chrome, Python and Ollama. The local model suggests concerns. Python checks quoted text and computes an experimental PLSS rating. No hosted account or external inference service is required.
+**Review website terms before you agree.** Policy Lens is a Chrome extension that finds English privacy policies and agreements, then uses a local AI model to flag clauses worth reading. Each finding includes a source quote you can check yourself.
 
-## Start on the original laptop
+**v0.6.0** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
 
-1. Save your work in VS Code. Stop any previous Uvicorn process on port 8765 with Ctrl+C. Start Ollama. The old /docs page is replaced by the classroom demo at http://127.0.0.1:8765/.
-2. In the project root, double-click start.cmd. Keep the terminal open and copy the private pairing code. It changes on every restart. Do not record it in screenshots.
-3. At chrome://extensions enable Developer mode and Load unpacked. Select the **extensions** folder containing manifest.json. If already installed from this folder, click Reload. Pin Policy Lens and refresh the demo page.
-4. Open http://127.0.0.1:8765/ in Chrome. The demo shows a compact card at the top right when the policy link is detected. Choose Analyze policy. On first use, review the text in the full extension tab, enter the pairing code and select Analyze policy there. During later paired scans, that report tab can run in the background. The original page shows progress, categories and the highest available PLSS score. Click View full report for evidence. Keep the report tab open during the scan.
-5. Inspect the quotation, the metric evidence and unknowns. Export JSON only for fictional or sanitized examples. Close review tabs after use. Ctrl+C stops Python.
+[Try the demo](#try-the-demo) · [Scan modes](#scan-modes) · [Scoring guide](docs/PLSS.md) · [Assessment and evaluation plan](docs/ASSESSMENT.md)
 
-## Install on another Windows computer
+## Quick start on Windows
 
-Unzip first. Install Python 3.14 with the py launcher and Ollama for Windows. Start Ollama. Double-click setup.cmd once to create .venv, install the supplied requirements and pull qwen3:1.7b. Then follow the steps above. The model, runtime, .venv and personal files are excluded from the archive. Initial installation needs internet access.
+Install Chrome, Python 3.14 with the `py` launcher, and Ollama for Windows. Start Ollama. The first setup needs internet access to download packages and model files. Local inference requires no cloud API key.
 
-## Toolbar and automatic detection
+### 1. Get the project
 
-Pin Policy Lens. On a regular website, click its icon to open the compact toolbar popup. If you want automatic reminders, turn on **Show on visits** there, grant Chrome's optional HTTPS site access and refresh already open pages. This allows a top-frame script to look for English terms, privacy and cookie documents, including some dynamically added links. Turn it off from the toolbar to remove that optional permission. The local HTTP demo works without this setting.
+With Git installed, open PowerShell and run these commands. If you downloaded a ZIP, extract it and open PowerShell in the folder containing `setup.cmd` instead.
 
-A visit alone never starts an AI request. Dismiss the card with × or Escape. The toolbar can reopen it. Use the selector to pick one policy. For visible detected policy text, Analyze policy runs the local review after pairing. For a same-origin link, the reader tries one public HTML GET without credentials, redirects or a referrer, capped at 2 MB. The report parses it in a detached document. Links to other sites open separately on request. When a site redirects, requires sign-in, loads its policy via JavaScript, or blocks reading, open the original policy and use the toolbar there. On unsupported pages, use Manual review. A highlighted passage is available from the toolbar for preview.
+```powershell
+git clone https://github.com/ImohangAngkol/policy-lens.git
+Set-Location policy-lens
+```
 
-Never enter a pairing code into a website. Use the full chrome-extension:// report tab. The extension holds the code in restricted session storage. The page card shows a short summary. Editing submitted text detaches the page summary from the manual report. The report remains usable when you navigate away. A closed or reloaded report cannot resume the original source session.
+### 2. Set up and start the local service
 
-The click reminder is best effort and limited to selected English labels in the top document. Cancel stops that click and brings back the card. OK continues the user's click. The extension never clicks for you. Site scripts, frames, keyboard submissions and native dialogs can bypass or obstruct reminders. Check the visible terms yourself.
+```powershell
+.\setup.cmd
+.\start.cmd
+```
 
-## Updating from 0.4
+Run [setup.cmd](setup.cmd) once. It creates `.venv`, installs the root [requirements.txt](requirements.txt) and downloads the Fast Scan model. On later visits, start Ollama and run only [start.cmd](start.cmd).
 
-Reload Policy Lens in chrome://extensions and refresh the website. The v0.4 Python backend is compatible. If it is already running, keep it open and pair again if prompted.
+Keep the terminal open. It displays a **private pairing code** that changes on every restart. Enter it only in the Policy Lens report tab with a `chrome-extension://` address. Keep it out of websites, screenshots and recordings. Press **Ctrl+C** in the terminal to stop the service.
 
-## Updating from 0.3
+### 3. Load the extension
 
-Stop the old server with Ctrl+C, run start.cmd again and reload Policy Lens at chrome://extensions. Close old review tabs and reopen from the toolbar. Use the new terminal code. The first request warms Qwen before sending a section. A model read can wait up to five minutes without data. The timer measures active review time, including warm-up. The backend requests 15 minutes of model residency.
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Choose **Load unpacked** and select the [extensions](extensions/) folder that contains `manifest.json`.
+3. Pin Policy Lens in Chrome's toolbar. This build runs unpacked and has no store listing.
 
-Sections prefer sentence boundaries, with a 200-character overlap. A timeout or invalid answer on a passage of at least 500 characters triggers one split with 160 characters of overlap. This can change the section count. Resume keeps the completed sections in this tab only. Editing the source, restarting the scan, reloading or closing the tab clears that progress. If the backend is busy after stopping, wait for the current request to finish. You can replace a stale pairing code without resetting progress.
+## Try the demo
 
-## Limits
+Open the [fictional Fieldnote signup](http://127.0.0.1:8765/) after starting the service. The demo works without enabling access to HTTPS sites. It creates no account and records no consent.
 
-Each scan accepts 20–60,000 Unicode characters. Long policies may take minutes. Stop ends further requests but the server may finish its current section. Image-only documents, hidden text, cross-section exceptions and very dense passages may be missed. Coverage measures submitted characters in completed requests, never full website coverage or proof the model understood every token. A new scan replaces the old report. Exported files contain quotes and evidence. Treat them as sensitive.
+1. Click **I agree**, then choose **Cancel** in the reminder to return to the review card.
+2. Select the linked policy, choose **Fast Scan** and click **Analyze policy**.
+3. On first use, check the captured text in the report tab, enter the pairing code and click **Analyze policy** there. Keep the tab open while the scan runs.
+4. Choose **View full report** from the page card. On a finding, click **Show in policy** to highlight the corresponding text.
+5. Compare the findings with the [demo policy](demo/privacy.html). Use **Download JSON report** to save a copy for evaluation.
 
-This is an unpacked extension and local companion service. It has not been published to an extension store. See docs/ASSESSMENT.md for the defense plan and docs/PLSS.md for the proposed methodology.
+**What to check** — The fictional policy describes the sale of precise location history but explicitly rules out selling email addresses. Check whether the model distinguishes those statements. For the ₱250 monthly renewal, look for both the 48-hour cancellation deadline and the refund provision. These are review targets, and model output can vary.
+
+## Scan modes
+
+Choose a mode on the card or in the report. Policy Lens remembers the preference locally after model preparation.
+
+| Mode | Local Ollama model | When to use it |
+| --- | --- | --- |
+| **Fast Scan** (default) | `qwen3:1.7b` | Start here for quick checks or limited memory. |
+| **Deep Scan** (optional) | `qwen3:4b-instruct-2507-q4_K_M` | Compare a larger model on the same text. It can take longer, and accuracy gains are unverified. |
+
+To add Deep Scan, run this once in PowerShell.
+
+```powershell
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+```
+
+If the selected model is missing, preparation can switch to the other installed model. Certain Deep Scan loading errors also allow a switch to Fast Scan. Check the **actual model** and fallback notice before comparing results. Resuming keeps the prepared model. Start a new scan to change it.
+
+The report shows startup time, average Ollama time per successful section and generation speed. The JSON export includes the requested and actual modes, model tag, timing, fallback status and quote positions. Elapsed time includes retries and excludes pauses.
+
+## Reviewing a website
+
+- **On demand** — Click the toolbar icon to inspect the active page. Choose one detected document, highlight a passage for preview or paste text into **Manual review**.
+- **On visits** — Enable **Show on visits** in the toolbar and grant optional access to all HTTPS sites. Refresh existing tabs. Policy Lens looks for policy links and visible text in the top frame. Visiting a site alone never starts an AI scan. Turn the setting off to remove that permission.
+- **Before consent** — On supported English agreement buttons, **Cancel** stops that click and opens the card. **OK** continues your click. Policy Lens never accepts terms for you. Frames, keyboard submissions, native dialogs and site scripts can bypass the reminder.
+
+For a selected link on the same origin, the reader attempts one public HTML request, capped at 2 MB, without credentials, redirects or a referrer. Links to other sites open separately on request. If a policy needs sign-in, redirects or loads through JavaScript, open it yourself and use the toolbar on that page.
+
+## How to read the report
+
+The [extension](extensions/popup.js) sends the submitted text in overlapping sections to [FastAPI](backend/main.py) on `127.0.0.1:8765`. The backend asks Ollama on `127.0.0.1:11434` for structured findings. [Python](backend/scoring.py) checks quotes against the source, allowing whitespace differences, and discards unmatched quotes.
+
+**Policy Lens Severity Score (PLSS)** is an experimental rating for one clause, inspired by CVSS severity bands. It is separate from official CVSS. Both scan modes use the same [PLSS draft 1.0 rules](docs/PLSS.md).
+
+| Metric | Points | Question |
+| --- | --- | --- |
+| Impact | 0–4 | How serious could the consequence be? |
+| Exposure | 0–2 | Who is affected and how often? |
+| User control | 0–2 | How difficult is it to prevent? |
+| Reversibility | 0–2 | How difficult is it to undo? |
+
+Each metric needs evidence inside the quote or within 160 characters on either side, without crossing a blank paragraph. If any metric lacks support, the finding stays **Unknown**. Otherwise, the four values add up to a score from 0 to 10.
+
+The headline shows the **highest scored finding**. Check unscored findings and coverage separately. A matching quote can still be misinterpreted. A report with no findings offers no guarantee of safety. Read the original terms before deciding.
+
+## Limits and troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| No card or missing text | Open the toolbar, select a passage or paste 20–60,000 characters. Hidden or image-only text may be missed. |
+| Pairing failed | Check that `start.cmd` is running. Enter the latest terminal code in the extension report. You can replace a stale code without losing progress. |
+| Model unavailable | Start Ollama, run `ollama list` and check the exact tags above. Run setup for Fast Scan or use the optional Deep Scan command. |
+| Paused or busy | Keep the report tab open. Wait for the current request to finish, then choose **Resume review**. Editing the text, restarting the scan, reloading or closing the tab clears progress. |
+| Partial review | Check coverage and discarded quotes. A section can reach the four-finding limit. Try a shorter passage and compare it with the original. |
+
+Long policies can take minutes. Sections contain up to 1,800 characters with overlap. After a timeout or invalid answer, eligible sections of at least 500 characters can split once and retry. The model read timeout is five minutes of inactivity. Coverage counts submitted characters processed, and exceptions in other sections can still be missed.
+
+**Privacy** — The pairing code stays in extension session storage. The page card displays a short summary, and websites can imitate a card. Exported reports contain quotes and evidence. Use fictional or sanitized text for shared demos and close report tabs when finished.
+
+## Updating an existing installation
+
+Stop the old service with **Ctrl+C** and close old report tabs. In a clean Git checkout on `main`, run `git pull --ff-only`. Start Ollama and run `.\start.cmd` again. In `chrome://extensions`, reload Policy Lens, refresh website tabs and pair with the new code. Upgrading from v0.5.0 needs no new Python packages.
+
+See the [assessment plan](docs/ASSESSMENT.md) for the threat model, evaluation tasks, known limitations and AI assistance disclosure.

@@ -1,5 +1,7 @@
 """PLSS draft 1.0. Only score findings with four grounded metric selections."""
+import re
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 ACTIONS = {
@@ -48,18 +50,68 @@ class Review(Strict):
     findings: list[Finding] = Field(max_length=4)
 
 
-def grade(finding, source):
-    quote = finding.quote.strip()
-    if len(quote) < 15 or quote not in source:
+# Nearby qualifiers (e.g. a cancellation deadline) can follow the quoted clause.
+# Do not let unrelated sections supply a missing metric.
+MARGIN = 160
+PARAGRAPH = re.compile(r"\n[^\S\n]*\n")
+
+
+def _excerpt(text: str, minimum: int) -> re.Pattern | None:
+    """Allow only whitespace differences. Match all punctuation and case literally."""
+    words = text.split()
+    if len(" ".join(words)) < minimum:
         return None
-    metrics = {}
-    for name in ("I", "E", "UC", "R"):
-        metric = getattr(finding, name)
-        evidence = metric.evidence.strip()
-        if metric.points is None or len(evidence) < 5 or evidence not in source:
-            metrics[name] = {"points": None, "evidence": ""}
-        else:
-            metrics[name] = {"points": metric.points, "evidence": evidence}
+    return re.compile(r"\s+".join(map(re.escape, words)))
+
+
+def _context(source: str, start: int, end: int) -> tuple[int, int]:
+    left, right = max(0, start - MARGIN), min(len(source), end + MARGIN)
+    for boundary in PARAGRAPH.finditer(source, left, start):
+        left = boundary.end()
+    boundary = PARAGRAPH.search(source, end, right)
+    if boundary:
+        right = boundary.start()
+    return left, right
+
+
+def _verify_metric(metric: Metric, source: str, quote: re.Match, context: tuple[int, int]):
+    """Check textual proximity only. Interpretations still need human review."""
+    unknown = {"points": None, "evidence": ""}
+    if metric.points is None:
+        return {**unknown, "status": "unknown"}
+    pattern = _excerpt(metric.evidence, 5)
+    if not pattern:
+        return {**unknown, "status": "missing"}
+    for status, bounds in (("in_quote", quote.span()), ("nearby", context)):
+        match = pattern.search(source, *bounds)
+        if match:
+            return {"points": metric.points, "evidence": match.group(), "status": status}
+    return {**unknown, "status": "distant" if pattern.search(source) else "unmatched"}
+
+
+def grade(finding: Finding, source: str):
+    """Offsets are Unicode code points within the submitted section, end exclusive."""
+    pattern = _excerpt(finding.quote, 15)
+    if not pattern:
+        return None
+    # If the clause repeats, require evidence to support a single occurrence.
+    best = None
+    best_count = -1
+    for occurrence in pattern.finditer(source):
+        context = _context(source, *occurrence.span())
+        candidate = {
+            name: _verify_metric(getattr(finding, name), source, occurrence, context)
+            for name in ("I", "E", "UC", "R")
+        }
+        supported = sum(item["points"] is not None for item in candidate.values())
+        if supported > best_count:
+            best = (occurrence, candidate)
+            best_count = supported
+        if supported == 4:
+            break
+    if best is None:
+        return None
+    quote, metrics = best
     values = [entry["points"] for entry in metrics.values()]
     score = None if None in values else sum(values)
     severity = "Unknown"
@@ -71,6 +123,7 @@ def grade(finding, source):
         f"{key}:{item['points'] if item['points'] is not None else 'X'}"
         for key, item in metrics.items()
     )
-    return dict(category=finding.category, quote=quote, explanation=finding.explanation,
+    return dict(category=finding.category, quote=quote.group(), explanation=finding.explanation,
+                quote_start=quote.start(), quote_end=quote.end(),
                 metrics=metrics, score=score, severity=severity, vector=vector,
                 action=ACTIONS[finding.category])

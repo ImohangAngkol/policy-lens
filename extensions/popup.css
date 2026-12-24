@@ -17,7 +17,7 @@ p,small,footer,.stats{color:var(--muted);overflow-wrap:anywhere}
 small,footer,.over,.note,.stats,#clock{font-size:13px}
 .over{font-size:11px;letter-spacing:2px;font-weight:750}
 label{display:block;margin:18px 0 6px;font-weight:600}
-textarea,input,button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:13px 15px;font:inherit;width:100%}
+textarea,input,select,button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:13px 15px;font:inherit;width:100%}
 textarea{resize:vertical;line-height:1.65}
 button{background:var(--teal);color:white;font-weight:650;margin-top:14px;cursor:pointer;border:0}
 button:hover{filter:brightness(1.12)}
@@ -42,3 +42,10 @@ h3{margin:0;border-left:4px solid var(--accent);padding-left:12px;font-size:17px
 blockquote{margin:10px 0;background:#f4f7f6;padding:14px;white-space:pre-wrap;border-radius:8px}
 summary{cursor:pointer;font-weight:600}details p{font-size:13px}
 @media(max-width:800px){main{grid-template-columns:1fr;gap:24px;padding-block:24px}.hero{gap:12px}.row{flex-wrap:wrap}}
+#mode{font-weight:600;cursor:pointer}
+#modeHint{display:block;margin-top:6px}
+#engine:not([hidden]){display:grid;gap:4px;margin-top:18px;padding:14px;border-radius:12px;background:var(--soft);font-size:13px;color:var(--teal)}
+#speed{font-variant-numeric:tabular-nums}
+#fallback:empty{display:none}
+#fallback{color:#834600;font-weight:600}
+.locate{background:#eef4f2;color:var(--teal);font-size:13px;padding:7px 12px;width:auto;margin:0 0 8px}

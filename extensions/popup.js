@@ -2,7 +2,31 @@ const $ = id => document.getElementById(id);
 const editor = $("text");
 const scan = $("scan");
 const say = message => $("status").textContent = message;
+const mode = $("mode");
+const modeLabel = id => id === "deep" ? "Deep Scan · 4B" : "Fast Scan · 1.7B";
 let report, controller;
+
+function performanceSummary() {
+  $("engine").hidden = !report?.mode;
+  if (!report?.mode) return;
+  const timing = report.timing;
+  const rate = timing.generationMs ? timing.generatedTokens * 1000 / timing.generationMs : null;
+  timing.tokensPerSecond = rate ? Number(rate.toFixed(1)) : null;
+  $("used").textContent = modeLabel(report.mode) + " · " + report.model;
+  $("speed").textContent = "Startup " + (timing.warmupMs/1000).toFixed(1) + " s" +
+    (completed ? " · " + (timing.requestMs/1000/completed).toFixed(1) + " s per section" : "") +
+    (rate ? " · " + rate.toFixed(1) + " tokens/s" : "");
+  $("fallback").textContent = report.fallback ?
+    modeLabel(report.requestedMode) + " unavailable. Using " + modeLabel(report.mode) + " for this report." : "";
+}
+
+function updateHint() {
+  $("modeHint").textContent = report && queue.length ?
+    "Resume keeps the original model. Restart to use the selected mode." :
+    mode.value === "deep" ? "Larger local model. May take longer on a 4 GB GPU." :
+    "Smaller local model for quicker reviews.";
+}
+mode.onchange = updateHint;
 let queue = [], completed = 0, elapsed = 0;
 const colors = {Critical:"#c43346",High:"#db6526",Medium:"#d69c14",Low:"#14865f",Unknown:"#758497"};
 
@@ -22,11 +46,14 @@ function coverage(n, total) {
 function reset() {
   report = null;
   queue = [];
+  performanceSummary();
+  updateHint();
   completed = elapsed = 0;
   meter(null);
   $("caption").textContent = "Highest scored finding";
   coverage(0,0);
   $("clock").textContent = "00:00";
+  $("connection").textContent = "Local review";
   $("stage").textContent = "Waiting for input";
   $("retry").hidden = true;
   $("scan").textContent = "Analyze policy →";
@@ -47,6 +74,7 @@ function notify(title, info, done = false, button = "View full report ↗") {
   const top = report?.findings[0];
   try {
     sourcePort.postMessage({title,info,done,button,
+      engine:report?.mode ? modeLabel(report.mode) + (report.fallback ? " · Fallback" : "") : "",
       score:top?.score ?? null, severity:top?.severity,
       percent:report ? Math.floor(report.covered * 100 / report.characters) : null});
   } catch { sourcePort = null; }
@@ -88,8 +116,9 @@ function receiveSource(tabId,token) {
 }
 
 async function load() {
-  editor.disabled = scan.disabled = true;
+  mode.disabled = editor.disabled = scan.disabled = true;
   try {
+    mode.value = (await chrome.storage.local.get("scanMode")).scanMode === "deep" ? "deep" : "fast";
     $("key").value = (await chrome.storage.session.get("key")).key || "";
     const target = /^#(\d+)\/([0-9a-f]{32})$/.exec(location.hash);
     if (!target) {
@@ -99,6 +128,7 @@ async function load() {
     }
     say("Reading the selected policy…");
     const data = await receiveSource(Number(target[1]),target[2]);
+    mode.value = data.mode === "deep" ? "deep" : "fast";
     sourceName = data.site + " · " + data.label;
     $("site").textContent = sourceName;
     let text = data.text, preview = data.preview;
@@ -142,7 +172,7 @@ async function load() {
     $("site").textContent = "Source unavailable. Reopen Policy Lens on the website or paste text here.";
     notify("Source unavailable","Review a selected passage manually.",true);
   } finally {
-    editor.disabled = scan.disabled = false;
+    mode.disabled = editor.disabled = scan.disabled = false;
   }
 }
 
@@ -153,6 +183,7 @@ function node(tag, text) {
 }
 
 function render() {
+  performanceSummary();
   const list = report.findings;
   list.sort((a,b) => (b.score ?? -1) - (a.score ?? -1));
   const top = list[0];
@@ -174,12 +205,25 @@ function render() {
     details.append(node("summary","Why this rating?"),node("code",f.vector));
     const names = {I:"Impact", E:"Exposure", UC:"Control limits", R:"Irreversibility"};
     for (const [k,m] of Object.entries(f.metrics)) {
+      const provenance = {in_quote:"in quote", nearby:"nearby text", distant:"outside clause",
+        missing:"missing evidence", unmatched:"no source match", unknown:"not established"};
       details.append(node("p",names[k] + " · " + (m.points ?? "Unknown") + " — " +
-        (m.evidence || "Insufficient evidence")));
+        (m.evidence || "Insufficient evidence") + " (" + (provenance[m.status] || "unverified") + ")"));
     }
+    const locate = node("button","Show in policy");
+    locate.className = "locate";
+    locate.disabled = Boolean(controller);
+    locate.onclick = () => {
+      const text = editor.value;
+      const chars = Array.from(text.trim());
+      const offset = text.length - text.trimStart().length + chars.slice(0,f.quote_start).join("").length;
+      editor.focus();
+      editor.setSelectionRange(offset,offset + f.quote.length);
+      editor.scrollIntoView({block:"center",behavior:"smooth"});
+    };
     card.append(node("h3",f.category.toUpperCase() + " · " + f.severity +
       (f.score === null ? "" : " " + f.score + "/10")),node("p",f.explanation),
-      node("blockquote",f.quote),node("p",f.action),details);
+      node("blockquote",f.quote),locate,node("p",f.action),details);
     $("results").append(card);
   }
   $("export").hidden = !!controller;
@@ -236,13 +280,14 @@ async function run(resume) {
   if (!resume) {
     reset();
     queue = sections(chars);
-    report = {version:"PLSS draft 1.0",model:"qwen3:1.7b",date:new Date().toISOString(),
+    report = {version:"PLSS draft 1.0",requestedMode:mode.value,mode:null,model:null,fallback:false,
+      timing:{warmupMs:0,generatedTokens:0,generationMs:0,requestMs:0},date:new Date().toISOString(),
       source:sourceName,scope:"Editable submitted text only",
       characters:chars.length,covered:0,discarded:0,partial:true,limit:false,findings:[],message:""};
   }
   controller = new AbortController();
   const signal = controller.signal;
-  editor.disabled = $("key").disabled = $("retry").hidden = true;
+  mode.disabled = editor.disabled = $("key").disabled = $("retry").hidden = true;
   $("status").className = "";
   scan.textContent = "Stop review";
   report.message = "";
@@ -257,9 +302,23 @@ async function run(resume) {
     $("stage").textContent = "Preparing local model";
     $("connection").textContent = "Connecting…";
     say("The first startup may take a minute. Your text is still in this tab.");
-    notify("Warming up Qwen3","Keep the report tab open while your local model starts.");
-    await request("prepare",{},key);
-    $("connection").textContent = "Qwen3 · Connected";
+    notify("Preparing " + modeLabel(report.mode || report.requestedMode),"Keep the report tab open while your local model starts.");
+    const prepared = await request("prepare",{
+      mode:report.mode || report.requestedMode, allow_fallback:!report.mode
+    },key);
+    if (!["fast","deep"].includes(prepared.mode) || !prepared.model) {
+      throw new Error("Restart start.cmd with the v0.6 backend to enable scan modes.");
+    }
+    if (report.mode && (prepared.mode !== report.mode || prepared.model !== report.model)) {
+      throw new Error("Model changed. Start a new review to avoid mixing results.");
+    }
+    report.mode = prepared.mode;
+    report.model = prepared.model;
+    report.fallback = prepared.mode !== report.requestedMode;
+    report.timing.warmupMs += prepared.warmup_ms;
+    performanceSummary();
+    $("connection").textContent = modeLabel(report.mode) + " · Connected";
+    if (!resume || !completed) await chrome.storage.local.set({scanMode:report.requestedMode}).catch(()=>{});
     await chrome.storage.session.set({key}).catch(()=>{});
     while (queue.length) {
       signal.throwIfAborted();
@@ -270,7 +329,7 @@ async function run(resume) {
       notify("Reviewing your policy",$("stage").textContent + " · " + report.findings.length + " findings so far");
       let chunk;
       try {
-        chunk = await request("analyze",{text:chars.slice(start,end).join("")},key);
+        chunk = await request("analyze",{mode:report.mode,text:chars.slice(start,end).join("")},key);
       } catch (err) {
         if (![502,504].includes(err.status) || depth >= 1 || end-start < 500) throw err;
         const mid = Math.floor((start+end)/2);
@@ -278,11 +337,22 @@ async function run(resume) {
         continue;
       }
       signal.throwIfAborted();
+      if (chunk.model !== report.model || chunk.mode !== report.mode) {
+        throw new Error("Unexpected model. This section was excluded.");
+      }
+      report.timing.generatedTokens += chunk.timing.generated_tokens;
+      report.timing.generationMs += chunk.timing.generation_ms;
+      report.timing.requestMs += chunk.timing.request_ms;
       report.discarded += chunk.discarded;
       report.limit ||= chunk.limit;
       for (const f of chunk.findings) {
-        if (!report.findings.some(old => old.category === f.category && old.quote === f.quote))
-          report.findings.push(f);
+        f.quote_start += start;
+        f.quote_end += start;
+        const previous = report.findings.findIndex(old => old.category === f.category &&
+          old.quote_start === f.quote_start && old.quote_end === f.quote_end);
+        if (previous === -1) report.findings.push(f);
+        else if (report.findings[previous].score === null && f.score != null)
+          report.findings[previous] = f;
       }
       report.covered = end;
       completed++;
@@ -305,7 +375,8 @@ async function run(resume) {
     report.completedSections = completed;
     report.pendingSections = queue.length;
     controller = null;
-    editor.disabled = $("key").disabled = false;
+    mode.disabled = editor.disabled = $("key").disabled = false;
+    updateHint();
     scan.textContent = queue.length ? "Restart from beginning" : "Scan again";
     $("retry").hidden = !queue.length;
     $("stage").textContent = queue.length ? completed + " of " + (completed+queue.length) + " sections complete" :

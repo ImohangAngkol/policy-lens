@@ -4,6 +4,7 @@
   const demo = location.origin === "http://127.0.0.1:8765";
   if (location.hostname === "127.0.0.1" && !demo) return;
   const labels = {privacy:"Privacy policy",terms:"Terms of service",cookies:"Cookie notice",agreement:"User agreement"};
+  let preferred = "fast";
   let host, ui, job, snapshot, timer, observer, href = location.href;
   let dismissed = false, watching = false, manual = false, toolbarOwnsPreview = false;
   const random = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -49,7 +50,7 @@
   }
 
   function state() {
-    return {site:location.host,progress:job?.progress,
+    return {site:location.host,mode:preferred,progress:job?.progress,
       choices:(snapshot?.choices || []).map(({id,title,detail,external,preview}) =>
         ({id,title,detail,external,preview}))};
   }
@@ -81,7 +82,7 @@
       ui?.error("The report tab was closed. Start a new review.");
     }
   }
-  async function pick(id) {
+  async function pick(id,mode = preferred) {
     onNavigation();
     if (job) return focusReport();
     const choice = id === "manual" ? {preview:true,title:"Manual review"} :
@@ -92,7 +93,8 @@
       if (result?.error) throw Error("Link not available");
       return;
     }
-    const current = {id:random(),choice,progress:{title:"Preparing review",info:"Opening the local report…"}};
+    preferred = mode === "deep" ? "deep" : "fast";
+    const current = {id:random(),choice,mode:preferred,progress:{title:"Preparing review",info:"Opening the local report…"}};
     job = current;
     dismissed = toolbarOwnsPreview = false;
     show();
@@ -108,7 +110,7 @@
   // The URL comes only from the discovered selection, never from an incoming fetch request.
   async function read(current) {
     const choice = current.choice;
-    const source = {site:location.host,label:choice.title,preview:Boolean(choice.preview)};
+    const source = {mode:current.mode,site:location.host,label:choice.title,preview:Boolean(choice.preview)};
     if (!choice.url) return {...source,text:choice.text || ""};
     const target = new URL(choice.url);
     if (target.origin !== location.origin || target.username || target.password) throw Error("Different site");
@@ -179,7 +181,7 @@
     } else if (message.type === "lens:reset") {
       respond(reset());
     } else if (message.type === "lens:focus" || message.type === "lens:pick") {
-      const action = message.type === "lens:focus" ? focusReport() : pick(message.id);
+      const action = message.type === "lens:focus" ? focusReport() : pick(message.id,message.mode);
       action.then(()=>respond({ok:true}),()=>respond({error:true}));
       return true;
     }
@@ -209,7 +211,11 @@
     observer?.disconnect();
     if (!job) { hide(); snapshot = null; }
   }
+  chrome.storage.local.get("scanMode").then(({scanMode})=>{
+    if (!snapshot && scanMode === "deep") preferred = "deep";
+  }).catch(()=>{});
   chrome.storage.onChanged.addListener((changes,area)=>{
+    if (area === "local" && changes.scanMode) preferred = changes.scanMode.newValue;
     if (area === "local" && changes.visitsEnabled?.newValue === false) stop();
   });
   for (const event of ["popstate","hashchange","pageshow"]) window.addEventListener(event,schedule);

@@ -14,6 +14,12 @@
 <label for="text">Policy text</label>
 <textarea id="text" rows="10" placeholder="Paste a policy or select text on a website and click the extension…"></textarea>
 <small id="count"></small>
+<label for="mode">Scan mode</label>
+<select id="mode" aria-describedby="modeHint">
+  <option value="fast">Fast Scan · Qwen3 1.7B</option>
+  <option value="deep">Deep Scan · Qwen3 4B Instruct</option>
+</select>
+<small id="modeHint">Choose a model for this review. A larger model can take longer.</small>
 <label for="key">Pairing code from start.cmd</label>
 <input type="password" id="key" autocomplete="off" placeholder="Saved for this browser session">
 <button id="scan">Analyze policy →</button>
@@ -26,6 +32,7 @@
 <div class="row"><b id="stage">Waiting for input</b><span id="clock">00:00</span></div>
 <progress aria-label="Submitted text processed" id="progress" value="0" max="1"></progress>
 <div class="row"><small id="coverage">0 characters reviewed</small><small id="percentage">0%</small></div>
+<div id="engine" hidden><b id="used"></b><span id="speed"></span><span id="fallback"></span></div>
 <p id="status" role="status"></p>
 <button id="retry" hidden>Resume review →</button>
 <div class="stats"><div><b id="total">—</b>Findings</div><div><b id="unknown">—</b>Unscored</div><div><b id="removed">—</b>Unmatched</div></div>
