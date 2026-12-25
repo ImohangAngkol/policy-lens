@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
-  "version": "0.6.0",
+  "version": "0.7.0",
+  "minimum_chrome_version": "116",
   "name": "Policy Lens",
   "description": "Review website agreements locally with quoted evidence and experimental PLSS ratings.",
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "offscreen"
   ],
   "host_permissions": [
     "http://127.0.0.1/*"

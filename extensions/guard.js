@@ -4,113 +4,80 @@
   const demo = location.origin === "http://127.0.0.1:8765";
   if (location.hostname === "127.0.0.1" && !demo) return;
   const labels = {privacy:"Privacy policy",terms:"Terms of service",cookies:"Cookie notice",agreement:"User agreement"};
-  let preferred = "fast";
-  let host, ui, job, snapshot, timer, observer, href = location.href;
-  let dismissed = false, watching = false, manual = false, toolbarOwnsPreview = false;
-  const random = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
-    n=>n.toString(16).padStart(2,"0")).join("");
+  const random = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+  let id = random(), href = location.href, choices = [], lastLink;
+  let host, observer, timer, watching = false, activated = false, dismissed = false;
 
   function hide() {
     host?.remove();
-    host = ui = null;
+    host = null;
   }
-  function close() {
-    dismissed = true;
+  function leave() {
+    chrome.runtime.sendMessage({target:"service",action:"leave",id}).catch(() => {});
+    id = random();
+    choices = [];
+    lastLink = null;
+    activated = dismissed = false;
     hide();
   }
   function onNavigation() {
-    if (location.href === href) return;
+    if (href === location.href) return;
+    leave();
     href = location.href;
-    hide();
-    snapshot = job = null;
-    dismissed = toolbarOwnsPreview = false;
   }
+
+  function selectedPassage() {
+    const privateFields = "input,textarea,select,[contenteditable],[role=textbox],[data-private]";
+    const selection = getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1 ||
+        document.activeElement?.closest(privateFields)) return "";
+    const range = selection.getRangeAt(0);
+    const node = range.commonAncestorContainer;
+    const root = node.nodeType === 1 ? node : node.parentElement;
+    if (!root || root.closest(privateFields)) return "";
+    for (const field of root.querySelectorAll(privateFields)) {
+      if (range.intersectsNode(field)) return "";
+    }
+    return selection.toString().trim();
+  }
+
   function detect(includeSelection) {
-    const choices = [];
-    const add = item => choices.push({...item,id:random()});
-    const selection = includeSelection && getSelection()?.toString().trim();
-    if (selection && selection.length >= 20 && selection.length <= 60000) {
-      add({title:"Selected text",detail:"Check the highlighted passage before scanning.",
-           text:selection,preview:true});
+    const items = [];
+    const add = choice => items.push({...choice,id:random()});
+    if (includeSelection) {
+      const text = selectedPassage();
+      const length = Array.from(text).length;
+      if (length >= 20 && length <= 60000) add({title:"Selected passage", text,
+        detail:length.toLocaleString() + " selected characters"});
     }
     const local = PolicyDetector.extract();
-    if (local) {
-      add({title:labels[local.kind] + " · On this page",text:local.text,preview:local.truncated,
-        detail:local.truncated ? "Long document. Choose a shorter section in the preview." :
-        local.text.length.toLocaleString() + " characters · Visible policy text"});
-    }
+    if (local) add({title:labels[local.kind] + " · On this page", text:local.text,
+      truncated:local.truncated, detail:local.truncated ? "Only the first 60,000 characters will be scanned." :
+        Array.from(local.text).length.toLocaleString() + " characters on this page"});
     for (const link of PolicyDetector.discover()) {
       const url = new URL(link.url);
       const external = url.origin !== location.origin || url.hash.startsWith("#/");
       if (location.protocol === "https:" && url.protocol !== "https:") continue;
-      add({title:link.label,kind:link.kind,url:link.url,external,detail:external ?
-        "Opens " + url.host + " · Review on that page" : "Read from " + url.host + " without sign-in cookies"});
+      add({title:link.label,kind:link.kind,url:link.url,external,
+        detail:external ? "Open " + url.host + " in a new tab to scan it there." : "Public policy on " + url.host});
     }
-    return {choices, href:location.href};
+    return items;
   }
 
-  function state() {
-    return {site:location.host,mode:preferred,progress:job?.progress,
-      choices:(snapshot?.choices || []).map(({id,title,detail,external,preview}) =>
-        ({id,title,detail,external,preview}))};
-  }
   function show() {
-    if (dismissed || !chrome.runtime?.id) return;
-    if (!host?.isConnected) {
-      host = document.createElement("div");
-      const style = {all:"initial",position:"fixed",top:"14px",right:"14px",
-        width:"min(370px, calc(100vw - 28px))","z-index":"2147483647",display:"block",
-        "color-scheme":"dark",direction:"ltr"};
-      for (const [name,value] of Object.entries(style)) host.style.setProperty(name,value,"important");
-      ui = LensCard.mount(host,{close,pick,focus:focusReport,reset});
-      document.documentElement.append(host);
-    }
-    ui.render(state());
-  }
-  function reset() {
-    job = null;
-    snapshot = detect(false);
-    if (host) show();
-    return state();
-  }
-  async function focusReport() {
-    if (!job) return;
-    if (!job.port) return;
-    try { job.port.postMessage({type:"focus"}); }
-    catch {
-      reset();
-      ui?.error("The report tab was closed. Start a new review.");
-    }
-  }
-  async function pick(id,mode = preferred) {
-    onNavigation();
-    if (job) return focusReport();
-    const choice = id === "manual" ? {preview:true,title:"Manual review"} :
-      snapshot?.choices.find(item=>item.id === id);
-    if (!choice) throw Error("Source changed");
-    if (choice.external) {
-      const result = await chrome.runtime.sendMessage({type:"lens:link",url:choice.url});
-      if (result?.error) throw Error("Link not available");
-      return;
-    }
-    preferred = mode === "deep" ? "deep" : "fast";
-    const current = {id:random(),choice,mode:preferred,progress:{title:"Preparing review",info:"Opening the local report…"}};
-    job = current;
-    dismissed = toolbarOwnsPreview = false;
-    show();
-    try {
-      const reply = await chrome.runtime.sendMessage({type:"lens:open",job:current.id,preview:Boolean(choice.preview)});
-      if (!reply?.tabId) throw Error("No report");
-    } catch (err) {
-      if (job === current) reset();
-      throw err;
-    }
+    if (host?.isConnected || dismissed || !chrome.runtime?.id) return;
+    host = document.createElement("div");
+    const style = {all:"initial",position:"fixed",top:"14px",right:"14px",
+      width:"min(350px, calc(100vw - 28px))","z-index":"2147483647",display:"block",
+      "color-scheme":"dark",direction:"ltr"};
+    for (const [name,value] of Object.entries(style)) host.style.setProperty(name,value,"important");
+    LensCard.mount(host, () => {dismissed = true; hide();});
+    document.documentElement.append(host);
   }
 
   // The URL comes only from the discovered selection, never from an incoming fetch request.
-  async function read(current) {
-    const choice = current.choice;
-    const source = {mode:current.mode,site:location.host,label:choice.title,preview:Boolean(choice.preview)};
+  async function read(choice) {
+    const source = {site:location.host, label:choice.title, truncated:Boolean(choice.truncated)};
     if (!choice.url) return {...source,text:choice.text || ""};
     const target = new URL(choice.url);
     if (target.origin !== location.origin || target.username || target.password) throw Error("Different site");
@@ -134,68 +101,49 @@
       }
       return {...source,html:html+decoder.decode(),url:choice.url,kind:choice.kind};
     } catch {
-      return {...source,url:choice.url,preview:true,unavailable:true};
+      return {...source,url:choice.url,kind:choice.kind};
     }
   }
 
-  chrome.runtime.onConnect.addListener(port => {
-    const current = job;
-    if (!current || port.name !== "lens:" + current.id ||
-        port.sender?.url?.split("#")[0] !== chrome.runtime.getURL("popup.html")) return;
-    if (current.port) return port.disconnect();
-    current.port = port;
-    port.onMessage.addListener(progress => {
-      if (job !== current || href !== location.href) return;
-      current.progress = progress;
-      show();
-    });
-    port.onDisconnect.addListener(() => {
-      if (job !== current) return;
-      reset();
-    });
-    read(current).then(result => {
-      if (job !== current || href !== location.href) return port.disconnect();
-      port.postMessage(result);
-      current.choice = null;
-    }).catch(()=>port.disconnect());
-  });
-
-  chrome.runtime.onMessage.addListener((message,sender,respond) => {
-    if (sender.url !== chrome.runtime.getURL("toolbar.html")) return;
+  chrome.runtime.onMessage.addListener((msg,sender,respond) => {
+    if (sender.id !== chrome.runtime.id) return;
     onNavigation();
-    if (message.type === "lens:state") {
-      manual = true;
-      toolbarOwnsPreview = true;
-      if (!job) {
-        snapshot = detect(true);
-        hide();
-      }
-      respond(state());
-    } else if (message.type === "lens:watch") {
-      if (message.enable) {
-        toolbarOwnsPreview = false;
-        watch();
-        schedule();
-      } else stop();
-      respond({ok:true});
-    } else if (message.type === "lens:reset") {
-      respond(reset());
-    } else if (message.type === "lens:focus" || message.type === "lens:pick") {
-      const action = message.type === "lens:focus" ? focusReport() : pick(message.id,message.mode);
-      action.then(()=>respond({ok:true}),()=>respond({error:true}));
+    if (msg.type === "lens:read") {
+      if (sender.tab || (sender.url && sender.url !== chrome.runtime.getURL("background.js"))) return;
+      const choice = choices.find(item => item.id === msg.choice);
+      if (id !== msg.id || !choice || choice.external) return respond({error:true});
+      lastLink = choice.url ? choice : null;
+      read(choice).then(data => respond(msg.id === id ? data : {error:true}), () => respond({error:true}));
       return true;
+    }
+    if (sender.url !== chrome.runtime.getURL("toolbar.html")) return;
+    if (msg.type === "lens:state") {
+      activated = dismissed = true;
+      hide();
+      choices = detect(true);
+      respond({id,site:location.host,choices:choices.map(({id,title,detail,external}) =>
+        ({id,title,detail,external}))});
+    } else if (msg.type === "lens:open-link") {
+      const choice = choices.find(item => item.id === msg.choice) ||
+        (lastLink?.id === msg.choice && lastLink);
+      if (id !== msg.id || !choice?.url) return respond({error:true});
+      // Return only a discovered URL on an explicit Open policy click.
+      respond({url:choice.url});
+    } else if (msg.type === "lens:watch") {
+      if (msg.enable) watch();
+      else stop();
+      respond({ok:true});
     }
   });
 
   function inspect() {
     onNavigation();
-    if (!chrome.runtime?.id || !watching || dismissed || toolbarOwnsPreview || job || host || document.hidden) return;
-    snapshot = detect(false);
-    if (snapshot.choices.length) show();
+    if (!watching || dismissed || host || document.hidden || !chrome.runtime?.id) return;
+    if (detect(false).length) show();
   }
   function schedule() {
-    if (!watching || timer || (href === location.href && (host || toolbarOwnsPreview || dismissed || job))) return;
-    timer = setTimeout(()=>{timer = null; inspect();},700);
+    if (!watching || timer || (href === location.href && (host || dismissed))) return;
+    timer = setTimeout(() => {timer = null; inspect();},700);
   }
   function watch() {
     if (watching || (!demo && location.protocol !== "https:")) return;
@@ -207,36 +155,31 @@
   }
   function stop() {
     if (demo) return;
-    watching = manual = false;
+    watching = false;
     observer?.disconnect();
-    if (!job) { hide(); snapshot = null; }
+    hide();
   }
-  chrome.storage.local.get("scanMode").then(({scanMode})=>{
-    if (!snapshot && scanMode === "deep") preferred = "deep";
-  }).catch(()=>{});
-  chrome.storage.onChanged.addListener((changes,area)=>{
-    if (area === "local" && changes.scanMode) preferred = changes.scanMode.newValue;
+  chrome.storage.onChanged.addListener((changes,area) => {
     if (area === "local" && changes.visitsEnabled?.newValue === false) stop();
   });
+  window.addEventListener("pagehide", () => { if (chrome.runtime?.id) leave(); });
   for (const event of ["popstate","hashchange","pageshow"]) window.addEventListener(event,schedule);
   document.addEventListener("visibilitychange",schedule);
-  window.addEventListener("keydown",e=>{
-    if (host && e.isTrusted && e.key === "Escape") close();
+  window.addEventListener("keydown",e => {
+    if (host && e.isTrusted && e.key === "Escape") { dismissed = true; hide(); }
   });
-  window.addEventListener("click", e => {
+  window.addEventListener("click",e => {
     if (!chrome.runtime?.id || !e.isTrusted || !e.cancelable || !(e.target instanceof Element) ||
-        e.target === host || !(manual || watching)) return;
+        e.target === host || !(activated || watching)) return;
     const button = e.target.closest('button,input[type="submit"],[role="button"]');
     const label = (button?.innerText || button?.value || button?.getAttribute("aria-label") || "").trim();
     if (!/^(i agree|agree|accept|accept all|accept terms|agree and continue)$/i.test(label)) return;
     onNavigation();
-    if (!demo && !job && !snapshot?.choices.length) snapshot = detect(false);
-    if (!demo && !job && !snapshot?.choices.length) return;
-    if (!confirm("Policy Lens · Agreement detected\n\nCancel to see the review panel. OK continues your click.")) {
+    if (!demo && !detect(false).length) return;
+    if (!confirm("Policy Lens · Agreement detected\n\nCancel to review the policy. OK continues your click.")) {
       e.preventDefault();
       e.stopImmediatePropagation();
       dismissed = false;
-      if (!job) snapshot = detect(false);
       show();
     }
   },true);

@@ -1,5 +1,72 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Policy Lens</title>
-<link rel="stylesheet" href="toolbar.css">
-<script src="card.js" defer></script><script src="toolbar.js" defer></script>
-</head><body><div id="panel"></div></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Policy Lens</title>
+  <link rel="stylesheet" href="toolbar.css">
+  <script src="toolbar.js" defer></script>
+</head>
+<body>
+  <header>
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M6 25a13 13 0 1 1 18-1l-8 7Z"/>
+      <circle cx="15.5" cy="14" r="7"/>
+    </svg>
+    <strong>Policy Lens</strong>
+    <button type="button" id="close" aria-label="Close Policy Lens">×</button>
+  </header>
+  <main>
+    <p id="site" dir="auto"></p>
+    <h1 id="title" role="status">Finding policies…</h1>
+    <p id="info"></p>
+    <form id="form" hidden>
+      <div id="source">
+        <div class="document">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H5V2h1m8 0v6h5M9 12h6m-6 4h5"/></svg>
+          <span id="single"></span>
+          <select id="picker" aria-label="Choose a policy"></select>
+        </div>
+        <p id="detail" class="small"></p>
+        <fieldset id="modes">
+          <legend>Scan mode</legend>
+          <label><input type="radio" name="mode" value="fast" checked><span>Fast Scan <small>1.7B</small></span></label>
+          <label><input type="radio" name="mode" value="deep"><span>Deep Scan <small>4B</small></span></label>
+        </fieldset>
+      </div>
+      <label id="pair" hidden>Pairing code from start.cmd
+        <input id="key" type="password" autocomplete="off" maxlength="100" placeholder="Pair once per session" spellcheck="false">
+      </label>
+      <button class="primary" id="scan">Scan policy</button>
+    </form>
+    <section id="progress" hidden>
+      <div class="row"><b id="stage"></b><span id="percent"></span></div>
+      <progress aria-label="Policy text processed" id="meter" max="100"></progress>
+      <p class="small" id="coverage"></p>
+    </section>
+    <button class="secondary" id="stop" hidden>Stop</button>
+    <button class="primary" id="open" hidden>Open policy in a new tab ↗</button>
+    <p id="error" role="alert"></p>
+    <section id="report" hidden>
+      <div class="hero">
+        <div id="ring"><strong id="score"></strong></div>
+        <div><span class="small">Highest PLSS score</span>
+          <h2 id="severity"></h2><span id="counts"></span></div>
+      </div>
+      <div id="findings"></div>
+      <details class="stats">
+        <summary>Scan details</summary>
+        <div id="stats"></div>
+      </details>
+      <p class="small">Scores apply to individual clauses. Check the original terms even if the scan finds nothing.</p>
+    </section>
+    <div class="row actions">
+      <button class="secondary" id="reset" hidden>New scan</button>
+      <button class="secondary" id="export" hidden>Download JSON ↓</button>
+    </div>
+  </main>
+  <footer>
+    <label class="row">Show on visits <input id="visits" type="checkbox" role="switch"></label>
+    <p class="small">Detect policies on HTTPS sites. Scans start only when you choose.</p>
+  </footer>
+</body>
+</html>
