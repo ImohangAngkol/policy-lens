@@ -2,13 +2,17 @@
 
 **Review website terms before you agree.** Policy Lens finds English policies and agreements in Chrome. Choose a document or highlight a passage, then check the local AI's findings against the quoted text. The entire review fits in the toolbar popup.
 
-**v0.7.0** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
+**v0.9.0** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
 
-[Try the demo](#try-the-demo) · [Scan modes](#scan-modes) · [Scoring guide](docs/PLSS.md) · [Assessment plan](docs/ASSESSMENT.md)
+[Try the demo](#try-the-demo) · [Scan modes](#scan-modes) · [Local ML](docs/ML.md) · [Scoring guide](docs/PLSS.md) · [Assessment plan](docs/ASSESSMENT.md)
 
-## Updating from v0.6.0
+## Updating from v0.8.0
 
-Reload Policy Lens at `chrome://extensions`, then refresh the site you want to review. Use the existing local service and installed models. This update changes the extension only and requires no additional Python packages. Chrome 127 or later is recommended.
+Stop the old service and run `.\start.cmd` again. Reload Policy Lens at `chrome://extensions`, refresh the target page and pair using the new terminal code. No extra runtime packages are needed.
+
+**Evidence checks** now look for separate wording about impact, reach, prevention and reversal when assessing sales, sharing, renewals or arbitration. Open **Why this rating?** to inspect each excerpt. A missing metric keeps the total unknown. A statement that you cannot opt out does not establish that past harm cannot be reversed.
+
+**Local topic suggestions** use supervised classifiers and clustering to give both Qwen models up to two topics to check per section. Open **Scan details** to see the suggestions. They provide no evidence or PLSS points. When the local research weights are absent or disabled, the regular Qwen review still works. The weights and source datasets stay outside Git. See [ML setup, results and limitations](docs/ML.md).
 
 ## Quick start on Windows
 
@@ -78,7 +82,7 @@ The service can switch to the other installed model if the requested one is unav
 
 ## Understanding the score
 
-The [backend](backend/main.py) asks Ollama for structured findings. The [scorer](backend/scoring.py) checks the quoted wording against the submitted text, allowing whitespace differences. Unmatched quotes are discarded.
+The [backend](backend/main.py) asks Ollama for structured findings. The [scorer](backend/scoring.py) checks the quoted wording against the submitted text, allowing whitespace differences. Unmatched quotes are discarded. Additional checks remove exact duplicate findings, certain denial-only sections, some trials without automatic charges and standalone full-refund promises. Review the original text, especially qualifications in other sections.
 
 **Policy Lens Severity Score (PLSS)** is an experimental per-clause rating inspired by CVSS severity bands. Both scan modes use the same [scoring rules](docs/PLSS.md).
 

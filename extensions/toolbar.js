@@ -37,7 +37,7 @@ function renderFindings(report) {
     " · " + unknown + " unscored");
   const metrics = {I:"Impact", E:"Exposure", UC:"Control limits", R:"Irreversibility"};
   const evidence = {in_quote:"in quote",nearby:"nearby text",distant:"outside clause",
-    missing:"missing evidence",unmatched:"no source match",unknown:"not established"};
+    missing:"missing evidence",unmatched:"no source match",unknown:"not established",insufficient:"no clear support for this metric"};
   const cards = report.findings.map(f => {
     const item = document.createElement("details");
     item.dataset.level = f.severity;
@@ -47,6 +47,9 @@ function renderFindings(report) {
     summary.prepend(rating);
     const why = document.createElement("details");
     why.append(node("summary","Why this rating?"),node("code",f.vector));
+    if (f.assessment === "source_rules") {
+      why.append(node("p","Points use wording in the original passage. Ambiguous or missing terms stay unknown."));
+    }
     for (const [key,value] of Object.entries(f.metrics)) {
       why.append(node("p",metrics[key] + " · " + (value.points ?? "Unknown") + " — " +
         (value.evidence || "Insufficient evidence") + " (" + (evidence[value.status] || "unverified") + ")"));
@@ -56,11 +59,20 @@ function renderFindings(report) {
   });
   $("findings").replaceChildren(...cards);
   const t = report.timing;
+  const hints = report.guidance;
+  const sectionCount = n => n + (n === 1 ? " section" : " sections");
   const lines = [
     report.source,
     report.model ? modeLabel(report.mode) + " · " + report.model : "Model pending",
     report.fallback && modeLabel(report.requestedMode) + " unavailable. Using " + modeLabel(report.mode) + ".",
-    report.completedSections + " sections completed · " + report.discarded + " unmatched quotes removed",
+    sectionCount(report.completedSections) + " completed · " + report.discarded + " unmatched quotes removed",
+    report.denialsRemoved && "Explicit denials excluded from findings (" + report.denialsRemoved + ").",
+    report.filtered && "Duplicate or unsupported findings removed (" + report.filtered + ").",
+    hints?.enabled && "ML topics help Qwen check the text. They do not indicate risk.",
+    hints?.enabled && (hints.suggestedSections ?
+      "Topics suggested in " + sectionCount(hints.suggestedSections) + " · " + hints.topics.join(", ") :
+      "No topics suggested."),
+    hints?.alignedSections && "Clustering matched a suggestion in " + sectionCount(hints.alignedSections) + ".",
     "Startup " + (t.warmupMs/1000).toFixed(1) + " s · Active time " + report.elapsedSeconds + " s",
     report.completedSections && (t.requestMs/1000/report.completedSections).toFixed(1) +
       " s per section" + (t.tokensPerSecond ? " · " + t.tokensPerSecond + " tokens/s" : ""),

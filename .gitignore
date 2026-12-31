@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .env
+backend/models/
+.ml-venv/
+PolicyLens-ML/
+PolicyLens-Corpus/

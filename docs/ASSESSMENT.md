@@ -1,4 +1,4 @@
-# ITE 185 · Policy Lens v0.7.0 assessment and evidence plan
+# ITE 185 · Policy Lens v0.9.0 assessment and evidence plan
 
 This document describes proposed controls and expected outcomes. Test results and peer ratings must come from the team's own evidence.
 
@@ -58,6 +58,10 @@ For each row record the date, tester, OS, Chrome version, model tag, commit, exp
 
 **Prior incident.** On 24 December 2026 an exported scan recorded 0 of 6,270 characters processed. The matching Ollama log showed a 60.12-second startup and cancellation after two minutes. This was consistent with the original 120-second timeout. The later design separates startup, streams generation with a 300-second inactivity timeout and subdivides eligible failures. Retest with a fictional document of comparable length. Record cold and warm timings, coverage and recovery.
 
+For scoring tests, compare the entire category and four-point vector against human targets. Count extra and missing findings. Repeat a clause after removing the only evidence of reversal. The score should become unknown. Keep hand-built regression cases separate from an independent evaluation.
+
+For the [local topic experiment](ML.md), keep held-out topic metrics separate from live Qwen results. Record whether the local weights are installed, how often the model abstains and whether any topics influenced a scan. Verify that literal denials and exceptions remain distinct.
+
 For model evaluation, compare Fast Scan and Deep Scan on identical authorized passages using the same PLSS rules. Record the actual model tag and separate fallback runs from the requested-model comparison. Separate cold and warm timings. Split human-labeled examples by document family. Report sample size, false positives, missed concerns, precision, recall, unknown rate and latency. Compute score error only for comparable scored cases. Reviewers must judge whether each metric follows from its evidence.
 
 ## F–I · Originality, documentation, defense and teamwork (30)
@@ -68,6 +72,6 @@ For the defense, explain the risk register, demonstrate a signup reminder, show 
 
 For each of 3–6 members, record actual responsibilities, commits or artifacts, reviews, due dates, completion dates and a live explanation. Each member demonstrates their work. Peer reviews exclude self. Score responsibilities out of 3, quality out of 3, teamwork out of 2 and accountability out of 2, with evidence. Submit on time.
 
-**AI disclosure draft.** OpenAI ChatGPT/Codex assisted with planning, code generation, rubric mapping, scoring design and draft documentation. Ollama runs Qwen3 1.7B or Qwen3 4B Instruct for clause analysis. The team should revise this disclosure to reflect actual use and be prepared to explain all submitted work.
+**AI disclosure draft.** OpenAI ChatGPT/Codex assisted with planning, code generation, rubric mapping, scoring design, data preparation, model fitting, evaluation and draft documentation. Ollama runs Qwen3 1.7B or Qwen3 4B Instruct for clause analysis. The team should revise this disclosure to reflect actual use and be prepared to explain all submitted work.
 
 **References.** Supplied Final Project Grading Rubric, Indicator Score Breakdown and Final Project Evaluation Sheet. Technical references include [Chrome activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab), [Chrome offscreen documents](https://developer.chrome.com/docs/extensions/reference/api/offscreen), [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs) and the [Qwen3 model card](https://huggingface.co/Qwen/Qwen3-1.7B).

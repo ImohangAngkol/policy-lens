@@ -33,8 +33,9 @@ function createJob(data) {
       mode:null, model:null, fallback:false, date:new Date().toISOString(),
       source:data.source, scope:"Submitted text only", truncated:Boolean(data.truncated),
       timing:{warmupMs:0, generatedTokens:0, generationMs:0, requestMs:0, tokensPerSecond:null},
+      guidance:{enabled:false, topics:[], suggestedSections:0, alignedSections:0},
       characters:chars.length, covered:0, completedSections:0, pendingSections:0,
-      elapsedSeconds:0, discarded:0, partial:true, limit:false, findings:[], message:""
+      elapsedSeconds:0, discarded:0, denialsRemoved:0, filtered:0, partial:true, limit:false, findings:[], message:""
     }
   };
 }
@@ -82,6 +83,8 @@ function merge(chunk, start, end) {
   report.timing.generationMs += chunk.timing.generation_ms;
   report.timing.requestMs += chunk.timing.request_ms;
   report.discarded += chunk.discarded;
+  report.denialsRemoved += chunk.denials_removed ?? 0;
+  report.filtered += chunk.filtered ?? 0;
   report.limit ||= chunk.limit;
   for (const finding of chunk.findings) {
     finding.quote_start += start;
@@ -92,6 +95,20 @@ function merge(chunk, start, end) {
     if (index < 0) report.findings.push(finding);
     else if (report.findings[index].score === null && finding.score != null) {
       report.findings[index] = finding;
+    }
+  }
+  // Count a section once, even when it has two suggestions or repeats a topic.
+  const hints = chunk.guidance;
+  if (hints?.enabled === true && Array.isArray(hints.topics)) {
+    const summary = report.guidance;
+    summary.enabled = true;
+    const topics = hints.topics.filter(topic => typeof topic === "string" && topic.trim());
+    if (topics.length) {
+      summary.suggestedSections++;
+      summary.topics = [...new Set([...summary.topics, ...topics])];
+      if (Array.isArray(hints.aligned) && topics.some(topic => hints.aligned.includes(topic))) {
+        summary.alignedSections++;
+      }
     }
   }
   report.covered = end;

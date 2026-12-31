@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.evidence import ANCHOR, calibrate
+
 ACTIONS = {
     "sale": "Check for a sale opt-out and which recipients keep copies.",
     "sharing": "Check who receives data and disable optional sharing.",
@@ -89,7 +91,7 @@ def _verify_metric(metric: Metric, source: str, quote: re.Match, context: tuple[
     return {**unknown, "status": "distant" if pattern.search(source) else "unmatched"}
 
 
-def grade(finding: Finding, source: str):
+def grade(finding: Finding, source: str, *, reference=False):
     """Offsets are Unicode code points within the submitted section, end exclusive."""
     pattern = _excerpt(finding.quote, 15)
     if not pattern:
@@ -103,6 +105,8 @@ def grade(finding: Finding, source: str):
             name: _verify_metric(getattr(finding, name), source, occurrence, context)
             for name in ("I", "E", "UC", "R")
         }
+        if not reference:
+            candidate = calibrate(finding.category, source, occurrence.span(), context, candidate)
         supported = sum(item["points"] is not None for item in candidate.values())
         if supported > best_count:
             best = (occurrence, candidate)
@@ -123,7 +127,8 @@ def grade(finding: Finding, source: str):
         f"{key}:{item['points'] if item['points'] is not None else 'X'}"
         for key, item in metrics.items()
     )
-    return dict(category=finding.category, quote=quote.group(), explanation=finding.explanation,
+    method = "reference" if reference else ("source_rules" if finding.category in ANCHOR else "checked_model")
+    return dict(assessment=method, category=finding.category, quote=quote.group(), explanation=finding.explanation,
                 quote_start=quote.start(), quote_end=quote.end(),
                 metrics=metrics, score=score, severity=severity, vector=vector,
                 action=ACTIONS[finding.category])
