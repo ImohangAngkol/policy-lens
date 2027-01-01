@@ -59,7 +59,7 @@ class TopicTests(unittest.TestCase):
         data = json.dumps({"findings":[fake(raw), fake("Invented words not in this section.")]})
         event = SimpleNamespace(done=True, done_reason="stop", message=SimpleNamespace(content=data),
                                 eval_count=0, eval_duration=0, total_duration=0)
-        with patch.object(main.ai, "chat", return_value=[event]):
+        with patch.object(main.ai, "chat", return_value=[event]), patch.dict(os.environ, {"POLICY_LENS_TOPICS":"classic"}):
             result = main.run_model(raw, "fast")
             self.assertEqual(result["findings"], [])
             self.assertEqual(result["denials_removed"], 1)
@@ -101,7 +101,7 @@ class TopicTests(unittest.TestCase):
     @unittest.skipUnless(Path(topics.PATH).is_file(), "No local research weights installed")
     def test_local_weights(self):
         with patch.dict(os.environ, {"POLICY_LENS_ML":"1"}):
-            info = topics.guidance("We share your personal information with third parties for marketing.")
+            info = topics.guidance("We share your personal information with third parties for marketing.", "classic")
             self.assertTrue(info["enabled"])
             self.assertIsInstance(info["cluster"], int)
             self.assertLessEqual(len(info["topics"]), 2)

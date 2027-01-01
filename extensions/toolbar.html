@@ -32,6 +32,16 @@
           <label><input type="radio" name="mode" value="fast" checked><span>Fast Scan <small>1.7B</small></span></label>
           <label><input type="radio" name="mode" value="deep"><span>Deep Scan <small>4B</small></span></label>
         </fieldset>
+        <div id="topicChoice">
+          <label class="row" for="topicPolicy">Topic hints
+            <select id="topicPolicy" aria-describedby="topicHelp">
+              <option value="auto">Balanced</option>
+              <option value="selective">Selective</option>
+              <option value="classic">Original</option>
+            </select>
+          </label>
+          <p id="topicHelp" class="small"></p>
+        </div>
       </div>
       <label id="pair" hidden>Pairing code from start.cmd
         <input id="key" type="password" autocomplete="off" maxlength="100" placeholder="Pair once per session" spellcheck="false">

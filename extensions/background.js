@@ -64,7 +64,7 @@ async function handle(message, sender) {
       const key = message.key?.trim() || (await chrome.storage.session.get("key")).key;
       if (!key) return {error:"Enter the pairing code from start.cmd."};
       await ensureEngine();
-      return sendEngine({action, tabId, id, key, choice:message.choice, mode:message.mode});
+      return sendEngine({action, tabId, id, key, choice:message.choice, mode:message.mode, topicPolicy:message.topicPolicy});
     }
     if (action === "stop" || action === "clear") return sendEngine({action, tabId, id});
     return;
@@ -75,7 +75,7 @@ async function handle(message, sender) {
     }
     if (action === "paired") {
       await chrome.storage.session.set({key:message.key});
-      await chrome.storage.local.set({scanMode:message.mode});
+      await chrome.storage.local.set({scanMode:message.mode,topicPolicy:message.topicPolicy || "auto"});
     } else if (action === "expired") {
       if ((await chrome.storage.session.get("key")).key === message.key) {
         await chrome.storage.session.remove("key");

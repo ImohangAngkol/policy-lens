@@ -2,15 +2,19 @@
 
 **Review website terms before you agree.** Policy Lens finds English policies and agreements in Chrome. Choose a document or highlight a passage, then check the local AI's findings against the quoted text. The entire review fits in the toolbar popup.
 
-**v0.9.0** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
+**v0.9.2** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
 
 [Try the demo](#try-the-demo) · [Scan modes](#scan-modes) · [Local ML](docs/ML.md) · [Scoring guide](docs/PLSS.md) · [Assessment plan](docs/ASSESSMENT.md)
 
-## Updating from v0.8.0
+## Updating from v0.9.0
 
 Stop the old service and run `.\start.cmd` again. Reload Policy Lens at `chrome://extensions`, refresh the target page and pair using the new terminal code. No extra runtime packages are needed.
 
-**Evidence checks** now look for separate wording about impact, reach, prevention and reversal when assessing sales, sharing, renewals or arbitration. Open **Why this rating?** to inspect each excerpt. A missing metric keeps the total unknown. A statement that you cannot opt out does not establish that past harm cannot be reversed.
+**Topic hints** is a new popup control. **Balanced** suggests more topics. **Selective** requires agreement between the original and combined classifiers. **Original** skips the embedding model. Any choice still reviews the full submitted text. Your preference is saved in Chrome. Open **Scan details** for the actual topic model and any fallback.
+
+The optional upgrade uses [MiniLM 22M](https://ollama.com/library/all-minilm:22m) locally. If the trained research weights are already installed, run `ollama pull all-minilm:22m` once if needed. For a fresh clone, [rebuild the two local artifacts](docs/ML.md#reproduce-on-windows) using the prepared data to enable the comparison. The core Qwen review also works without either artifact.
+
+**Evidence checks** look for separate wording about impact, reach, prevention and reversal when assessing sales, sharing, renewals or arbitration. Open **Why this rating?** to inspect each excerpt. A missing metric keeps the total unknown. A statement that you cannot opt out does not establish that past harm cannot be reversed.
 
 **Local topic suggestions** use supervised classifiers and clustering to give both Qwen models up to two topics to check per section. Open **Scan details** to see the suggestions. They provide no evidence or PLSS points. When the local research weights are absent or disabled, the regular Qwen review still works. The weights and source datasets stay outside Git. See [ML setup, results and limitations](docs/ML.md).
 

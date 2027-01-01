@@ -45,7 +45,7 @@ def regression_examples(path):
     return examples
 
 
-def compare(out, modes, extra, examples, paired):
+def compare(out, modes, extra, examples, paired, topic_policy="auto"):
     if not load_model():
         raise RuntimeError("Install the local topic model before running the comparison.")
     records = []
@@ -59,13 +59,13 @@ def compare(out, modes, extra, examples, paired):
                         continue
                     t = perf_counter()
                     with patch.dict(os.environ, {"POLICY_LENS_ML": "1" if enabled else "0"}):
-                        resp = client.post("/analyze", json={"text":text, "mode":mode},
+                        resp = client.post("/analyze", json={"text":text, "mode":mode, "topic_policy":topic_policy},
                                            headers={"X-Policy-Key":main.KEY})
                     data = resp.json()
                     predictions = [r["category"] for r in data.get("findings", [])]
                     for item in data.get("findings", []):
                         assert text[item["quote_start"]:item["quote_end"]] == item["quote"]
-                    record = {"case":name, "mode":mode, "ml_enabled":enabled, "text":text, "target":expected,
+                    record = {"case":name, "mode":mode, "topic_policy":topic_policy, "ml_enabled":enabled, "text":text, "target":expected,
                               "status":resp.status_code, "seconds":round(perf_counter()-t, 2),
                               "observed":predictions, **data}
                     previous = record
@@ -82,5 +82,6 @@ if __name__ == "__main__":
     cli.add_argument("--extra", action="store_true", help="Include three alternate phrasings.")
     cli.add_argument("--examples", type=Path, help="Use the existing fictional examples.json only")
     cli.add_argument("--guided-only", action="store_true")
+    cli.add_argument("--topic-policy", choices=["auto","classic","selective"], default="auto")
     args = cli.parse_args()
-    compare(args.out, args.modes, args.extra, args.examples, not args.guided_only)
+    compare(args.out, args.modes, args.extra, args.examples, not args.guided_only, args.topic_policy)

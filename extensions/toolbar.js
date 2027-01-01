@@ -60,6 +60,8 @@ function renderFindings(report) {
   $("findings").replaceChildren(...cards);
   const t = report.timing;
   const hints = report.guidance;
+  const profiles = {classic:"Original TF-IDF", lexical:"Tuned TF-IDF", semantic:"MiniLM", hybrid:"TF-IDF + MiniLM",selective:"Original and hybrid agree"};
+  const engines = (hints?.profiles ?? []).filter(p=>Object.hasOwn(profiles,p)).map(p=>profiles[p]);
   const sectionCount = n => n + (n === 1 ? " section" : " sections");
   const lines = [
     report.source,
@@ -68,6 +70,9 @@ function renderFindings(report) {
     sectionCount(report.completedSections) + " completed · " + report.discarded + " unmatched quotes removed",
     report.denialsRemoved && "Explicit denials excluded from findings (" + report.denialsRemoved + ").",
     report.filtered && "Duplicate or unsupported findings removed (" + report.filtered + ").",
+    hints && !hints.enabled && "Topic hints were unavailable or disabled. Qwen reviewed the submitted text directly.",
+    engines.length && "Topic model · " + engines.join(", "),
+    hints?.fallbackSections && "Used a backup topic model in " + sectionCount(hints.fallbackSections) + ".",
     hints?.enabled && "ML topics help Qwen check the text. They do not indicate risk.",
     hints?.enabled && (hints.suggestedSections ?
       "Topics suggested in " + sectionCount(hints.suggestedSections) + " · " + hints.topics.join(", ") :
@@ -86,6 +91,7 @@ function showChoice() {
   const link = Boolean(choice.external);
   label("detail",choice.detail);
   hidden("modes",link);
+  hidden("topicChoice",link);
   showPair(!link && !paired);
   label("scan",link ? "Open policy ↗" : choice.title === "Selected passage" ? "Scan passage" : "Scan policy");
 }
@@ -157,10 +163,21 @@ function render(state) {
   if (!active) renderFindings(report);
 }
 
+function showTopicHelp() {
+  const copy = {
+    auto:"Looks for more topics using wording and meaning.",
+    selective:"Suggests fewer topics by checking both models for agreement.",
+    classic:"Uses the original word-based classifier without MiniLM."
+  };
+  label("topicHelp",copy[$("topicPolicy").value]);
+}
+
 async function refresh() {
   page = await call("lens:state");
   label("site",page.site);
-  const {scanMode} = await chrome.storage.local.get("scanMode");
+  const {scanMode,topicPolicy} = await chrome.storage.local.get(["scanMode","topicPolicy"]);
+  $("topicPolicy").value = ["classic","selective"].includes(topicPolicy) ? topicPolicy : "auto";
+  showTopicHelp();
   $("form").elements.mode.value = scanMode === "deep" ? "deep" : "fast";
   const result = await service("status");
   paired = result.paired;
@@ -179,6 +196,7 @@ async function openPolicy(choice) {
 
 $("close").onclick = () => window.close();
 $("picker").onchange = showChoice;
+$("topicPolicy").onchange = showTopicHelp;
 $("visits").onchange = async event => {
   const toggle = event.target;
   toggle.disabled = true;
@@ -202,7 +220,7 @@ $("form").onsubmit = async event => {
     if (!paired && !$("key").disabled && !key) throw Error("Enter the code from start.cmd.");
     if (!current && selected().external) return await openPolicy(selected().id);
     const result = current ? await service("resume",{key}) :
-      await service("start",{choice:selected().id,mode:$("form").elements.mode.value,key});
+      await service("start",{choice:selected().id,mode:$("form").elements.mode.value,topicPolicy:$("topicPolicy").value,key});
     $("key").value = "";
     if (result.state) render(result.state);
   } catch (err) {

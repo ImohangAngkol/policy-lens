@@ -30,10 +30,11 @@ function createJob(data) {
     id:data.id, chars, queue:sections(chars), elapsed:0,
     report:{
       version:"PLSS draft 1.0", requestedMode:data.mode === "deep" ? "deep" : "fast",
+      topicPolicy:["classic","selective"].includes(data.topicPolicy) ? data.topicPolicy : "auto",
       mode:null, model:null, fallback:false, date:new Date().toISOString(),
       source:data.source, scope:"Submitted text only", truncated:Boolean(data.truncated),
       timing:{warmupMs:0, generatedTokens:0, generationMs:0, requestMs:0, tokensPerSecond:null},
-      guidance:{enabled:false, topics:[], suggestedSections:0, alignedSections:0},
+      guidance:{enabled:false, topics:[], suggestedSections:0, alignedSections:0, profiles:[], fallbackSections:0},
       characters:chars.length, covered:0, completedSections:0, pendingSections:0,
       elapsedSeconds:0, discarded:0, denialsRemoved:0, filtered:0, partial:true, limit:false, findings:[], message:""
     }
@@ -102,6 +103,9 @@ function merge(chunk, start, end) {
   if (hints?.enabled === true && Array.isArray(hints.topics)) {
     const summary = report.guidance;
     summary.enabled = true;
+    if (["classic","lexical","semantic","hybrid","selective"].includes(hints.profile) &&
+        !summary.profiles.includes(hints.profile)) summary.profiles.push(hints.profile);
+    if (hints.fallback === true) summary.fallbackSections++;
     const topics = hints.topics.filter(topic => typeof topic === "string" && topic.trim());
     if (topics.length) {
       summary.suggestedSections++;
@@ -148,7 +152,7 @@ async function scan(key) {
         depth ? "Retrying a shorter passage." : "Checking clauses and supporting evidence.");
       let chunk;
       try {
-        chunk = await request("analyze", {mode:report.mode, text:chars.slice(start, end).join("")}, key, signal);
+        chunk = await request("analyze", {mode:report.mode, topic_policy:report.topicPolicy, text:chars.slice(start, end).join("")}, key, signal);
       } catch (error) {
         if (signal.aborted || ![502,504].includes(error.status) || depth || end - start < 500) throw error;
         const mid = Math.floor((start + end) / 2);

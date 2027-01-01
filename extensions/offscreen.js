@@ -44,7 +44,7 @@ async function start(job, key) {
   worker.onmessage = ({data}) => {
     if (jobs.get(tabId) !== job) return;
     if (data.phase === "running" && job.pendingKey) {
-      service({action:"paired", key:job.pendingKey, mode}).catch(() => {});
+      service({action:"paired", key:job.pendingKey, mode, topicPolicy:job.topicPolicy}).catch(() => {});
       job.pendingKey = null;
     } else if (data.needsKey) {
       service({action:"expired", key:job.pendingKey}).catch(() => {});
@@ -56,7 +56,7 @@ async function start(job, key) {
     }
     publish(job, data);
   };
-  worker.postMessage({type:"run",id,key,mode,text,truncated,source:source.site + " · " + source.label});
+  worker.postMessage({type:"run",id,key,mode,topicPolicy:job.topicPolicy,text,truncated,source:source.site + " · " + source.label});
 }
 
 function handle(msg) {
@@ -72,7 +72,7 @@ function handle(msg) {
   if (action === "start") {
     if (job?.id === id) return {state:job.state};
     discard(tabId);
-    job = {id,tabId,choice,mode,pendingKey:key};
+    job = {id,tabId,choice,mode,topicPolicy:msg.topicPolicy,pendingKey:key};
     jobs.set(tabId,job);
     publish(job, {phase:"reading",stage:"Reading policy"});
     start(job,key).catch(() => fail(job,"Refresh the website and scan again."));

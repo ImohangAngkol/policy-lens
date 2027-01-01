@@ -69,6 +69,8 @@ details details {background:transparent;border:0;border-top:1px solid var(--line
 code {display:block;color:var(--mint);margin-bottom:8px}
 .stats {color:#c4dded}
 footer {margin:17px 21px 0;padding:13px 0 16px;border-top:1px solid var(--line)}
+#topicChoice {margin-top:13px}
+#topicPolicy {width:144px;font-size:13px;color:var(--mint);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 footer label {cursor:pointer;font-size:13px}
 #visits {appearance:none;width:37px;height:22px;border-radius:15px;background:#526580;margin:0;padding:3px}
 #visits:after {display:block;content:"";border-radius:50%;width:16px;height:16px;background:white}

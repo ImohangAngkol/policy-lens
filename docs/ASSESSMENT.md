@@ -1,4 +1,4 @@
-# ITE 185 · Policy Lens v0.9.0 assessment and evidence plan
+# ITE 185 · Policy Lens v0.9.2 assessment and evidence plan
 
 This document describes proposed controls and expected outcomes. Test results and peer ratings must come from the team's own evidence.
 
@@ -59,6 +59,8 @@ For each row record the date, tester, OS, Chrome version, model tag, commit, exp
 **Prior incident.** On 24 December 2026 an exported scan recorded 0 of 6,270 characters processed. The matching Ollama log showed a 60.12-second startup and cancellation after two minutes. This was consistent with the original 120-second timeout. The later design separates startup, streams generation with a 300-second inactivity timeout and subdivides eligible failures. Retest with a fictional document of comparable length. Record cold and warm timings, coverage and recovery.
 
 For scoring tests, compare the entire category and four-point vector against human targets. Count extra and missing findings. Repeat a clause after removing the only evidence of reversal. The score should become unknown. Keep hand-built regression cases separate from an independent evaluation.
+
+Compare Balanced, Selective and Original on the same passage and Qwen tag. Record the actual topic model and fallback, plus any extra or missed findings. Test a machine without MiniLM. Treat the classifier and Qwen as separate stages.
 
 For the [local topic experiment](ML.md), keep held-out topic metrics separate from live Qwen results. Record whether the local weights are installed, how often the model abstains and whether any topics influenced a scan. Verify that literal denials and exceptions remain distinct.
 

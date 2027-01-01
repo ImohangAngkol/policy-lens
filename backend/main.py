@@ -116,6 +116,7 @@ def prepare(choice: Preparation):
 
 
 class Section(ScanChoice):
+    topic_policy: Literal["auto", "selective", "classic"] = "auto"
     text: str = Field(min_length=1, max_length=1800)
 
 
@@ -123,7 +124,7 @@ class Section(ScanChoice):
 def analyze_policy(policy: Section):
     if not policy.text.strip():
         raise HTTPException(400, "Empty section.")
-    return run_model(policy.text, policy.mode)
+    return run_model(policy.text, policy.mode, topic_policy=policy.topic_policy)
 
 
 # Conservative safeguard for a repeated Qwen error. Match complete statements only.
@@ -145,7 +146,7 @@ def denials_only(text):
     return all(DENIAL.fullmatch(sentence) for sentence in sentences)
 
 
-def run_model(text, mode, allow_fallback=False):
+def run_model(text, mode, allow_fallback=False, *, topic_policy="auto"):
     model = MODELS[mode]
     if not LOCK.acquire(False):
         raise HTTPException(429, "A local request is still finishing. Wait a moment and resume.")
@@ -153,7 +154,7 @@ def run_model(text, mode, allow_fallback=False):
         options = {"num_ctx": 4096, "temperature": 0, "num_predict": 1450}
         if text is None:
             return warm_up(mode, allow_fallback, options)
-        info = guidance(text)
+        info = guidance(text, topic_policy)
         # Streaming applies the read timeout to inactivity instead of total generation.
         stream = ai.chat(
             model=model, think=False if mode == "fast" else None, stream=True, keep_alive="15m",
