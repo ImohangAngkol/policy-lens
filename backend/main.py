@@ -16,6 +16,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.scoring import Review, grade
 from backend.evidence import supported_findings
+from backend.legal import enrich
+from backend.verification import cross_check
 from backend.topics import guidance, with_hints
 
 app = FastAPI(title="Policy Lens", docs_url=None, redoc_url=None, openapi_url=None)
@@ -24,7 +26,7 @@ KEY = secrets.token_urlsafe(18)
 print("\nPolicy Lens pairing code (private, changes on restart):", KEY, "\n", flush=True)
 DEMO = Path(__file__).resolve().parents[1] / "demo"
 LOCK = threading.Lock()
-Mode = Literal["fast", "deep"]
+Mode = Literal["fast", "deep", "dual"]
 MODELS = {"fast": "qwen3:1.7b", "deep": "qwen3:4b-instruct-2507-q4_K_M"}
 ai = Client(host="http://127.0.0.1:11434", timeout=httpx.Timeout(300, connect=5), trust_env=False)
 log = logging.getLogger("uvicorn.error")
@@ -88,18 +90,27 @@ class Preparation(ScanChoice):
 def warm_up(mode, allow_fallback, options):
     started = perf_counter()
     installed = {(item.model or getattr(item, "name", "") or "").lower() for item in ai.list().models}
-    candidates = [mode]
-    if allow_fallback:
-        candidates.append("fast" if mode == "deep" else "deep")
+    if mode == "dual":
+        # Warm only the detector. The reviewer loads on demand.
+        candidates = ["dual"]
+        if allow_fallback:
+            if MODELS["deep"].lower() not in installed:
+                candidates = ["fast"]
+            else:
+                candidates.append("deep")
+    else:
+        candidates = [mode]
+        if allow_fallback:
+            candidates.append("fast" if mode == "deep" else "deep")
     for candidate in candidates:
-        tag = MODELS[candidate]
+        tag = MODELS["fast" if candidate == "dual" else candidate]
         if tag.lower() not in installed:
             continue
         try:
             ai.generate(model=tag, prompt="", keep_alive="15m", options=options)
         except ResponseError as exc:
             # Do not turn unrelated validation or transport errors into model switches.
-            if candidate == mode and allow_fallback and (
+            if candidate == candidates[0] and allow_fallback and (
                 exc.status_code == 404 or (mode == "deep" and exc.status_code == 500)
             ):
                 log.warning("Model unavailable on startup (%s)", exc.status_code)
@@ -107,7 +118,7 @@ def warm_up(mode, allow_fallback, options):
             raise
         return {"mode": candidate, "model": tag, "fallback": candidate != mode,
                 "warmup_ms": round((perf_counter() - started) * 1000)}
-    raise HTTPException(503, f"Model unavailable. Run ollama pull {MODELS[mode]} or select another scan mode.")
+    raise HTTPException(503, "Model unavailable. Check the installed models or select another scan mode.")
 
 
 @app.post("/prepare")
@@ -143,11 +154,15 @@ DENIAL = re.compile(
 
 def denials_only(text):
     sentences = " ".join(text.split()).replace("\u2019", "'").removesuffix(".").split(". ")
-    return all(DENIAL.fullmatch(sentence) for sentence in sentences)
+    return all(DENIAL.fullmatch(sentence) or re.fullmatch(
+        r"you (?:can|may) cancel(?: your (?:membership|subscription|plan))? at any time",
+        sentence, re.I
+    ) for sentence in sentences)
 
 
 def run_model(text, mode, allow_fallback=False, *, topic_policy="auto"):
-    model = MODELS[mode]
+    detector = "fast" if mode == "dual" else mode
+    model = MODELS[detector]
     if not LOCK.acquire(False):
         raise HTTPException(429, "A local request is still finishing. Wait a moment and resume.")
     try:
@@ -157,7 +172,7 @@ def run_model(text, mode, allow_fallback=False, *, topic_policy="auto"):
         info = guidance(text, topic_policy)
         # Streaming applies the read timeout to inactivity instead of total generation.
         stream = ai.chat(
-            model=model, think=False if mode == "fast" else None, stream=True, keep_alive="15m",
+            model=model, think=False if detector == "fast" else None, stream=True, keep_alive="15m",
             messages=[{"role": "system", "content": with_hints(PROMPT, info)},
                       {"role": "user", "content": text}],
             format=Review.model_json_schema(), options=options,
@@ -173,17 +188,24 @@ def run_model(text, mode, allow_fallback=False, *, topic_policy="auto"):
         review = Review.model_validate_json("".join(parts))
         items = [grade(f, text) for f in review.findings]
         matched = [item for item in items if item]
-        kept = matched
-        if denials_only(text):
-            kept = [item for item in matched if item["category"] not in {"sharing", "sale"}]
+        # On a section made entirely of explicit protections the detector may
+        # also mislabel a promise as deletion or termination.
+        kept = [] if denials_only(text) else matched
         denials = len(matched) - len(kept)
         checked = supported_findings(kept, text)
+        verification = None
+        if mode == "dual":
+            checked, verification = cross_check(checked, text, MODELS["deep"])
+        # Look up Philippine references only after verification and scoring.
+        ph_start = perf_counter()
+        findings, ph_status = enrich(checked, model)
+        ph_ms = round((perf_counter() - ph_start)*1000)
         log.info("Section processed. Findings %d. Discarded %d.", len(items), items.count(None))
-        return {"mode": mode, "model": model, "guidance": info,
+        return {"mode": mode, "model": model, "guidance": info, "verification": verification,
                 "timing": {"generated_tokens": event.eval_count or 0,
                            "generation_ms": round((event.eval_duration or 0) / 1_000_000),
                            "request_ms": round((event.total_duration or 0) / 1_000_000)},
-                "findings": checked, "denials_removed": denials,
+                "findings": findings, "ph_status": ph_status, "ph_ms": ph_ms, "denials_removed": denials,
                 "filtered": len(kept) - len(checked),
                 "discarded": items.count(None), "limit": len(items) == 4}
     except HTTPException:

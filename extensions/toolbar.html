@@ -31,6 +31,8 @@
           <legend>Scan mode</legend>
           <label><input type="radio" name="mode" value="fast" checked><span>Fast Scan <small>1.7B</small></span></label>
           <label><input type="radio" name="mode" value="deep"><span>Deep Scan <small>4B</small></span></label>
+          <label class="dual"><input type="radio" name="mode" value="dual"><span>Cross-check <small>1.7B + 4B</small>
+            <small>A second model reviews high or uncertain findings. Slower.</small></span></label>
         </fieldset>
         <div id="topicChoice">
           <label class="row" for="topicPolicy">Topic hints
@@ -62,6 +64,8 @@
         <div><span class="small">Highest PLSS score</span>
           <h2 id="severity"></h2><span id="counts"></span></div>
       </div>
+      <p id="verifySummary" class="small" role="status" hidden></p>
+      <p id="phSummary" class="small" hidden></p>
       <div id="findings"></div>
       <details class="stats">
         <summary>Scan details</summary>

@@ -8,7 +8,7 @@ const node = (tag,text) => {
   item.textContent = text;
   return item;
 };
-const modeLabel = mode => mode === "deep" ? "Deep Scan" : "Fast Scan";
+const modeLabel = mode => mode === "dual" ? "Cross-check" : mode === "deep" ? "Deep Scan" : "Fast Scan";
 let tab, page, current, paired = false;
 const selected = () => page.choices[$("picker").selectedIndex] || page.choices[0];
 
@@ -25,6 +25,55 @@ async function call(type,extra = {}) {
   return reply;
 }
 
+// Only built-in public law pages can become links. Never navigate to the model output.
+const referencePages = new Set([
+  "https://privacy.gov.ph/data-privacy-act/",
+  "https://privacy.gov.ph/implementing-rules-regulations-data-privacy-act-2012/",
+  "https://privacy.gov.ph/wp-content/uploads/2023/11/NPC-Circular-No.-2023-04_Guidelines-on-Consent_07Nov2023.pdf",
+  "https://privacy.gov.ph/wp-content/uploads/2024/01/NPC-Circular-No.-2023-07_Guidelines-on-Legitimate-Interest_13-December-2023.pdf",
+  "https://lawphil.net/statutes/repacts/ra1992/ra_7394_1992.html",
+  "https://lawphil.net/statutes/repacts/ra2023/ra_11967_2023.html"
+]);
+
+function addReference(parent, ref) {
+  if (!ref || !referencePages.has(ref.url)) return;
+  const card = node("section");
+  card.className = "ph";
+  const link = node("a",ref.authority + " · " + ref.section + " ↗");
+  link.href = ref.url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.referrerPolicy = "no-referrer";
+  const source = ref.question_source === "local_ai" ? "AI review question" : "Review question";
+  card.append(node("small","PHILIPPINE REFERENCE"),node("h3",ref.title),link,
+    node("p",ref.summary),node("small",source),node("p",ref.question),
+    node("p",ref.scope),node("small","Source checked " + ref.reviewed));
+  parent.append(card);
+}
+
+const reviewLabels = {
+  supported:"The 4B model also found support for this category. Check the evidence for each score.",
+  denied:"The 4B model read this as a denial. Check for exceptions.",
+  wrong_topic:"The 4B model read this as a different topic. Check the original wording.",
+  unclear:"The 4B model found the wording unclear. Read the surrounding terms.",
+  unavailable:"The 4B review was unavailable. Only the first model reviewed this finding."
+};
+
+function showVerification(report) {
+  const check = report.verification;
+  const active = report.mode === "dual" && check;
+  hidden("verifySummary",!active);
+  if (!active) return;
+  const lines = [];
+  if (check.supported) lines.push("Both models support " + check.supported +
+    (check.supported === 1 ? " finding." : " findings."));
+  if (check.disputed) lines.push("Check " + check.disputed +
+    (check.disputed === 1 ? " disputed finding. Rating withheld." : " disputed findings. Ratings withheld."));
+  if (check.failedSections) lines.push("Some second reviews failed. First-pass results remain visible.");
+  $("verifySummary").dataset.warning = String(Boolean(check.failedSections || check.disputed));
+  label("verifySummary",lines.join(" ") || "No finding needed a second review.");
+}
+
 function renderFindings(report) {
   const top = report.findings[0];
   const hasScore = top?.score != null;
@@ -35,18 +84,25 @@ function renderFindings(report) {
   label("severity",hasScore ? top.severity : top ? "Unscored" : "No findings");
   label("counts",report.findings.length + (report.findings.length === 1 ? " finding" : " findings") +
     " · " + unknown + " unscored");
+  showVerification(report);
+  const cited = report.findings.filter(f => referencePages.has(f.ph_reference?.url)).length;
+  hidden("phSummary",!cited);
+  label("phSummary",cited ? "PH references in " + cited + (cited === 1 ? " finding" : " findings") +
+    ". Open a finding to check the source. These references do not establish a violation." : "");
   const metrics = {I:"Impact", E:"Exposure", UC:"Control limits", R:"Irreversibility"};
   const evidence = {in_quote:"in quote",nearby:"nearby text",distant:"outside clause",
-    missing:"missing evidence",unmatched:"no source match",unknown:"not established",insufficient:"no clear support for this metric"};
+    conflict:"conflicting statements",missing:"missing evidence",unmatched:"no source match",unknown:"not established",insufficient:"no clear support for this metric"};
   const cards = report.findings.map(f => {
     const item = document.createElement("details");
     item.dataset.level = f.severity;
     const summary = node("summary",f.category.charAt(0).toUpperCase() + f.category.slice(1));
-    const rating = node("span",f.score == null ? "Unknown" : f.severity + " · " + f.score);
+    const decision = f.verification?.decision;
+    const disputed = f.conflicting_quote || ["denied","wrong_topic","unclear"].includes(decision);
+    const rating = node("span",disputed ? "Check wording" : f.score == null ? "Unknown" : f.severity + " · " + f.score);
     rating.className = "rating";
     summary.prepend(rating);
     const why = document.createElement("details");
-    why.append(node("summary","Why this rating?"),node("code",f.vector));
+    why.append(node("summary",disputed ? "First-pass evidence" : "Why this rating?"),node("code",f.vector));
     if (f.assessment === "source_rules") {
       why.append(node("p","Points use wording in the original passage. Ambiguous or missing terms stay unknown."));
     }
@@ -54,7 +110,26 @@ function renderFindings(report) {
       why.append(node("p",metrics[key] + " · " + (value.points ?? "Unknown") + " — " +
         (value.evidence || "Insufficient evidence") + " (" + (evidence[value.status] || "unverified") + ")"));
     }
-    item.append(summary,node("p",f.explanation),node("blockquote",f.quote),node("p",f.action),why);
+    item.append(summary);
+    if (Object.hasOwn(reviewLabels,decision) && (!f.conflicting_quote || decision === "unavailable")) {
+      const note = node("p",f.verification.qualification ?
+        "The second reader found a denial, but the quote includes a qualification. Check what the exception allows." :
+        reviewLabels[decision]);
+      note.className = "verdict";
+      note.dataset.warning = String(decision !== "supported");
+      item.append(note);
+    }
+    if (f.conflicting_quote) {
+      const note = node("p","These statements may conflict. Rating withheld.");
+      note.className = "verdict";
+      note.dataset.warning = "true";
+      item.append(note,node("blockquote",f.quote),node("blockquote",f.conflicting_quote),node("p",f.action));
+    } else {
+      item.append(node("p",(disputed ? "Initial interpretation · " : "") + f.explanation),
+        node("blockquote",f.quote),node("p",f.action));
+    }
+    addReference(item, f.ph_reference);
+    item.append(why);
     return item;
   });
   $("findings").replaceChildren(...cards);
@@ -66,9 +141,15 @@ function renderFindings(report) {
   const lines = [
     report.source,
     report.model ? modeLabel(report.mode) + " · " + report.model : "Model pending",
+    report.mode === "dual" && report.verification?.model &&
+      "Second reader · " + report.verification.model + " · " + (report.verification.ms/1000).toFixed(1) + " s",
+    report.mode === "dual" && "Only high, unscored or qualified findings get a category check. Agreement cannot verify a PLSS rating.",
     report.fallback && modeLabel(report.requestedMode) + " unavailable. Using " + modeLabel(report.mode) + ".",
     sectionCount(report.completedSections) + " completed · " + report.discarded + " unmatched quotes removed",
-    report.denialsRemoved && "Explicit denials excluded from findings (" + report.denialsRemoved + ").",
+    report.denialsRemoved && "Unconditional protections excluded (" + report.denialsRemoved + ").",
+    report.ph?.unavailable && "Philippine reference lookup was unavailable for part of this scan.",
+    report.ph?.off && "Philippine reference lookup was disabled.",
+    report.ph?.matched && "PH reference lookup and questions · " + (report.ph.ms/1000).toFixed(1) + " s",
     report.filtered && "Duplicate or unsupported findings removed (" + report.filtered + ").",
     hints && !hints.enabled && "Topic hints were unavailable or disabled. Qwen reviewed the submitted text directly.",
     engines.length && "Topic model · " + engines.join(", "),
@@ -80,7 +161,7 @@ function renderFindings(report) {
     hints?.alignedSections && "Clustering matched a suggestion in " + sectionCount(hints.alignedSections) + ".",
     "Startup " + (t.warmupMs/1000).toFixed(1) + " s · Active time " + report.elapsedSeconds + " s",
     report.completedSections && (t.requestMs/1000/report.completedSections).toFixed(1) +
-      " s per section" + (t.tokensPerSecond ? " · " + t.tokensPerSecond + " tokens/s" : ""),
+      " s for initial analysis per section" + (t.tokensPerSecond ? " · " + t.tokensPerSecond + " tokens/s" : ""),
     "PLSS draft 1.0 · Missing evidence leaves a finding unscored."
   ];
   $("stats").replaceChildren(...lines.filter(Boolean).map(line => node("p",line)));
@@ -178,7 +259,7 @@ async function refresh() {
   const {scanMode,topicPolicy} = await chrome.storage.local.get(["scanMode","topicPolicy"]);
   $("topicPolicy").value = ["classic","selective"].includes(topicPolicy) ? topicPolicy : "auto";
   showTopicHelp();
-  $("form").elements.mode.value = scanMode === "deep" ? "deep" : "fast";
+  $("form").elements.mode.value = ["deep","dual"].includes(scanMode) ? scanMode : "fast";
   const result = await service("status");
   paired = result.paired;
   render(result.state);

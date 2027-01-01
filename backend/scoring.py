@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.evidence import ANCHOR, calibrate
+from backend.evidence import ANCHOR, calibrate, conflicting_statement
 
 ACTIONS = {
     "sale": "Check for a sale opt-out and which recipients keep copies.",
@@ -116,6 +116,9 @@ def grade(finding: Finding, source: str, *, reference=False):
     if best is None:
         return None
     quote, metrics = best
+    conflict = None if reference else conflicting_statement(finding.category, source, quote.span())
+    if conflict:
+        metrics = {k: {"points": None, "evidence": "", "status": "conflict"} for k in metrics}
     values = [entry["points"] for entry in metrics.values()]
     score = None if None in values else sum(values)
     severity = "Unknown"
@@ -128,7 +131,10 @@ def grade(finding: Finding, source: str, *, reference=False):
         for key, item in metrics.items()
     )
     method = "reference" if reference else ("source_rules" if finding.category in ANCHOR else "checked_model")
-    return dict(assessment=method, category=finding.category, quote=quote.group(), explanation=finding.explanation,
+    result = dict(assessment=method, category=finding.category, quote=quote.group(), explanation=finding.explanation,
                 quote_start=quote.start(), quote_end=quote.end(),
                 metrics=metrics, score=score, severity=severity, vector=vector,
                 action=ACTIONS[finding.category])
+    if conflict:
+        result.update(conflicting_quote=conflict, action="Compare both statements and check who and what each covers.")
+    return result

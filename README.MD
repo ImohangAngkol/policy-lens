@@ -2,15 +2,23 @@
 
 **Review website terms before you agree.** Policy Lens finds English policies and agreements in Chrome. Choose a document or highlight a passage, then check the local AI's findings against the quoted text. The entire review fits in the toolbar popup.
 
-**v0.9.2** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
+**v0.9.5** · ITE 185 classroom release candidate · Windows · Chrome Manifest V3 · FastAPI · Ollama
 
-[Try the demo](#try-the-demo) · [Scan modes](#scan-modes) · [Local ML](docs/ML.md) · [Scoring guide](docs/PLSS.md) · [Assessment plan](docs/ASSESSMENT.md)
+[Try the demo](#try-the-demo) · [Scan modes](#scan-modes) · [Local ML](docs/ML.md) · [Philippine references](docs/PH-REFERENCES.md) · [Scoring guide](docs/PLSS.md) · [Assessment plan](docs/ASSESSMENT.md)
 
-## Updating from v0.9.0
+## Updating from v0.9.2 or v0.9.3
 
 Stop the old service and run `.\start.cmd` again. Reload Policy Lens at `chrome://extensions`, refresh the target page and pair using the new terminal code. No extra runtime packages are needed.
 
-**Topic hints** is a new popup control. **Balanced** suggests more topics. **Selective** requires agreement between the original and combined classifiers. **Original** skips the embedding model. Any choice still reviews the full submitted text. Your preference is saved in Chrome. Open **Scan details** for the actual topic model and any fallback.
+**v0.9.5 · Cross-check** is an optional third scan mode. The smaller model reads each section. The larger model checks selected findings against the same passage. When the second reader disputes a finding, its quote stays visible with the score withheld. See [how the two models work together](docs/CROSS-CHECK.md).
+
+**v0.9.4 · Evidence checks** recognize short prices such as `₱99` and `$9`, skip some unconditional protections, and show both statements when a data sale or sharing clause appears to contradict another sentence.
+
+**v0.9.3 · Philippine references** · Expand a finding in the popup to see a related Philippine provision, its source, a short explanation and a question to ask before agreeing. The [local library](docs/PH-REFERENCES.md) covers 16 topics across six sources. A reference requires a matching policy quote and category. It cannot create a finding or change a PLSS score. Legal applicability needs human review.
+
+### Scan settings
+
+**Topic hints** controls the suggestions sent to Qwen. **Balanced** suggests more topics. **Selective** requires agreement between the original and combined classifiers. **Original** skips the embedding model. Any choice still reviews the full submitted text. Your preference is saved in Chrome. Open **Scan details** for the actual topic model and any fallback.
 
 The optional upgrade uses [MiniLM 22M](https://ollama.com/library/all-minilm:22m) locally. If the trained research weights are already installed, run `ollama pull all-minilm:22m` once if needed. For a fresh clone, [rebuild the two local artifacts](docs/ML.md#reproduce-on-windows) using the prepared data to enable the comparison. The core Qwen review also works without either artifact.
 
@@ -55,10 +63,10 @@ Open the [fictional Fieldnote signup](http://127.0.0.1:8765/). The demo works wi
 1. Click **Open Policy Lens** in the page reminder, or click the toolbar icon.
 2. Choose the linked policy and **Fast Scan**. Enter the pairing code in the popup when prompted and choose **Scan policy**.
 3. Close the popup if you like. The review continues while the same page stays open. Click the icon on that tab to see progress or use **Stop** and **Resume**.
-4. Expand a finding to see its source quote, practical effect and PLSS evidence. Compare it with the [demo policy](demo/privacy.html).
+4. Expand a finding to see its source quote, practical effect and PLSS evidence. Look for **Philippine reference** under the location sale. Follow the section link to check the source and compare it with the [demo policy](demo/privacy.html).
 5. Download the JSON report if you need a record. Choose **New scan** to review another passage or change models.
 
-The fictional policy permits selling precise location history but explicitly rules out selling email addresses. Check whether the model distinguishes those statements. For the ₱250 monthly renewal, look for both the 48-hour cancellation deadline and the refund provision. These are evaluation targets. Actual model output can vary.
+Try **Cross-check** on the same passage and expand the location sale to see the second reader’s assessment. The fictional policy permits selling precise location history but explicitly rules out selling email addresses. Check whether the model distinguishes those statements. For the ₱250 monthly renewal, look for both the 48-hour cancellation deadline and the refund provision. These are evaluation targets. Actual model output can vary.
 
 ## Reviewing a website
 
@@ -75,18 +83,19 @@ The fictional policy permits selling precise location history but explicitly rul
 | --- | --- | --- |
 | **Fast Scan** | `qwen3:1.7b` | Start here for quick checks or limited memory. |
 | **Deep Scan** | `qwen3:4b-instruct-2507-q4_K_M` | Compare a larger model on the same passage. It may take longer. |
+| **Cross-check** | Both Qwen models in sequence | Inspect high, uncertain or qualified findings. The first 4B check can be slow. |
 
-To install Deep Scan, run this once in PowerShell.
+Fast Scan remains the default for a fresh installation. To add Deep Scan and Cross-check, run this once in PowerShell after setup.
 
 ```powershell
 ollama pull qwen3:4b-instruct-2507-q4_K_M
 ```
 
-The service can switch to the other installed model if the requested one is unavailable at startup. Some Deep Scan loading failures also allow fallback to Fast Scan. Check the actual model and fallback notice before comparing scores or timings. **Resume** keeps the prepared model.
+The service can switch to the other installed model if the requested one is unavailable at startup. Some Deep Scan loading failures also allow fallback to Fast Scan. Check the actual model and fallback notice before comparing scores or timings. **Resume** keeps the prepared mode. If Cross-check starts with only one model installed, the popup reports the available single-model mode. A second-reader failure during a scan leaves the first pass visible with a warning.
 
 ## Understanding the score
 
-The [backend](backend/main.py) asks Ollama for structured findings. The [scorer](backend/scoring.py) checks the quoted wording against the submitted text, allowing whitespace differences. Unmatched quotes are discarded. Additional checks remove exact duplicate findings, certain denial-only sections, some trials without automatic charges and standalone full-refund promises. Review the original text, especially qualifications in other sections.
+The [backend](backend/main.py) asks Ollama for structured findings. The [scorer](backend/scoring.py) checks the quoted wording against the submitted text, allowing whitespace differences. Unmatched quotes are discarded. Additional checks remove exact duplicate findings, some renewal prices mislabeled as a second data sale, certain denial-only sections, some trials without automatic charges and standalone full-refund promises. Review the original text, especially qualifications in other sections.
 
 **Policy Lens Severity Score (PLSS)** is an experimental per-clause rating inspired by CVSS severity bands. Both scan modes use the same [scoring rules](docs/PLSS.md).
 
@@ -97,7 +106,7 @@ The [backend](backend/main.py) asks Ollama for structured findings. The [scorer]
 | User control | 0–2 | How difficult is it to prevent? |
 | Irreversibility | 0–2 | How difficult is it to undo? |
 
-Each metric requires evidence in the quote or within 160 characters of it, without crossing a blank paragraph. Any missing metric leaves the score **Unknown**. Otherwise, the four values add up to 0–10. The headline shows the highest scored finding. Check unscored findings and incomplete coverage separately. Matching words can still be misinterpreted, and an empty result cannot establish safety.
+Each metric requires evidence in the quote or within 160 characters of it, without crossing a blank paragraph. Any missing metric leaves the score **Unknown**. Otherwise, the four values add up to 0–10. The headline shows the highest scored finding. A dispute or an apparent contradiction also withholds a rating. Check unscored findings and incomplete coverage separately. Matching words can still be misinterpreted, and an empty result cannot establish safety.
 
 ## Troubleshooting
 
@@ -107,6 +116,7 @@ Each metric requires evidence in the quote or within 160 characters of it, witho
 | Pairing failed | Keep `start.cmd` running and enter the latest code in the toolbar popup. |
 | Model unavailable | Start Ollama and check `ollama list` against the exact model tags above. |
 | Paused or busy | Leave the source tab open. Wait for the outstanding request to finish, then choose **Resume**. |
+| No Philippine reference | Some findings have no relevant entry. Check **Scan details** for disabled or unavailable lookup. For shorter scans, [use prepared questions](docs/PH-REFERENCES.md#settings). |
 | Partial review | Check for truncated input, discarded quotes or a section that reached the finding limit. Highlight omitted passages separately and compare them with the original. |
 
 Coverage counts only submitted characters successfully processed. Even 100% of a truncated excerpt leaves part of the original unread. Long documents can take minutes. Exceptions outside a section can change the meaning of a clause.

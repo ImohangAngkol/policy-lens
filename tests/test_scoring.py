@@ -1,7 +1,7 @@
 """Counterfactual checks for PLSS source rules. No model or Internet required."""
 import unittest
 
-from backend.evidence import supported_findings, trial_without_charge
+from backend.evidence import MONEY, supported_findings, trial_without_charge
 from backend.scoring import Finding, grade
 
 
@@ -14,9 +14,11 @@ def scored(source, category, quote=None, **kwargs):
     result = grade(item, source, **kwargs)
     if result:
         assert result["quote"] == source[result["quote_start"]:result["quote_end"]]
-        for metric in result["metrics"].values():
+        for key, metric in result["metrics"].items():
             if metric["points"] is not None:
-                assert len(metric["evidence"]) >= 5 and metric["evidence"] in source
+                proof = metric["evidence"]
+                assert proof in source
+                assert len(proof) >= 5 or (key == "I" and category == "renewal" and MONEY.fullmatch(proof))
     return result
 
 
@@ -91,6 +93,38 @@ class ScoreTests(unittest.TestCase):
         conditional = "Payments are fully refundable only for 48 hours."
         limited = scored(conditional, "refund", "Payments are fully refundable")
         self.assertEqual(supported_findings([limited], conditional), [limited])
+
+    def test_price_spelling_does_not_change_rating(self):
+        for amount in ["₱9", "₱99", "₱250", "PHP 250", "PHP250", "₱250.00", "₱1,250.50", "€3", "£25", "$250", "USD 50"]:
+            with self.subTest(amount=amount):
+                clause = f"All paid memberships renew monthly at {amount}."
+                source = clause + " Cancel at least 48 hours before renewal. Payments are fully refundable on request."
+                result = scored(source, "renewal", clause)
+                self.assertEqual(result["score"], 5)
+                self.assertEqual(result["metrics"]["I"]["evidence"], amount)
+                self.assertEqual(result["metrics"]["I"]["status"], "in_quote")
+
+    def test_prices_must_be_clear_and_grounded(self):
+        for price in ["250", "₱0.00", "₱0", "PHP", "₱1,25", "₱12.999", "₱-20", "-$10",
+                      "₱20–50", "up to ₱900", "USD 20 or PHP 900", "₱50 off", "₱250/month, subject to approval",
+                      "₱250 for setup", "₱100 or 200", "₱10.00%", "₱1x", "₱49.9.5", "₱250 except on weekends"]:
+            with self.subTest(price=price):
+                item = scored(f"Your plan renews monthly at {price}.", "renewal")
+                self.assertIsNone(item["metrics"]["I"]["points"])
+        for negation in ("doesn't", "won’t", "no longer"):
+            item = scored(f"Your subscription {negation} renew monthly for ₱250.", "renewal")
+            self.assertIsNone(item["metrics"]["I"]["points"])
+
+    def test_renewal_price_cannot_duplicate_a_data_sale(self):
+        price = "All paid memberships renew monthly at ₱250."
+        full = price + " Cancel at least 48 hours before renewal to prevent a charge."
+        wrong = scored(full, "sale", price)
+        renewal = scored(full, "renewal")
+        self.assertEqual(supported_findings([wrong, renewal], full), [renewal])
+        self.assertEqual(supported_findings([renewal, wrong], full), [renewal])
+        mixed = "We sell location data when your subscription renews."
+        both = [scored(mixed, cat) for cat in ("sale", "renewal")]
+        self.assertEqual(supported_findings(both, mixed), both)
 
     def test_trial_that_converts_still_goes_to_review(self):
         ends = "There is no payment when your trial ends."

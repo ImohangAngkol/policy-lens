@@ -1,0 +1,166 @@
+{
+  "edition": "PH-2027-01-01",
+  "reviewed": "2027-01-01",
+  "sources": {
+    "dpa": ["RA 10173 · Data Privacy Act", "https://privacy.gov.ph/data-privacy-act/"],
+    "irr": ["Data Privacy Act implementing rules", "https://privacy.gov.ph/implementing-rules-regulations-data-privacy-act-2012/"],
+    "consent": ["NPC Circular 2023-04 · Consent", "https://privacy.gov.ph/wp-content/uploads/2023/11/NPC-Circular-No.-2023-04_Guidelines-on-Consent_07Nov2023.pdf"],
+    "interest": ["NPC Circular 2023-07 · Legitimate interest", "https://privacy.gov.ph/wp-content/uploads/2024/01/NPC-Circular-No.-2023-07_Guidelines-on-Legitimate-Interest_13-December-2023.pdf"],
+    "consumer": ["RA 7394 · Consumer Act", "https://lawphil.net/statutes/repacts/ra1992/ra_7394_1992.html"],
+    "ita": ["RA 11967 · Internet Transactions Act", "https://lawphil.net/statutes/repacts/ra2023/ra_11967_2023.html"]
+  },
+  "scope": {
+    "dpa": "Check whether the Data Privacy Act applies, including its scope and exceptions in sections 4 and 6.",
+    "irr": "Check whether the Data Privacy Act applies, including its scope and exceptions in sections 4 and 6.",
+    "consent": "Check whether the Data Privacy Act applies, including its scope and exceptions in sections 4 and 6.",
+    "interest": "Check whether the Data Privacy Act applies, including its scope and exceptions in sections 4 and 6.",
+    "consumer": "Check whether this is a covered consumer transaction and how it was marketed.",
+    "ita": "Check the DTI scope and Philippine connection. Consumer-to-consumer transactions and online media content are excluded."
+  },
+  "entries": [
+    {
+      "id":"retention", "source":"dpa", "section":"Sec. 11(e)–(f)",
+      "title":"How long data is kept",
+      "categories":["retention","deletion","location","tracking","sensitive","training"],
+      "requires":["personal"],
+      "terms":["retain","keep","stored indefinitely","retention","preserve","backups","archive","storage period","after account closure","as long as necessary"],
+      "summary":"Retention depends on purpose and necessity. Claims, legitimate business needs or other laws may justify longer storage.",
+      "question":"What purpose or obligation determines how long the service keeps identifiable data?"
+    },
+    {
+      "id":"minimization", "source":"dpa", "section":"Sec. 11(a), (d)",
+      "title":"Purpose and proportionality",
+      "categories":["location","tracking","training","sensitive","license","sharing","sale"],
+      "requires":["personal"],
+      "terms":["precise location","gps","geolocation","contacts","collect","address book","location history","device identifiers","train","training","machine learning","model improvement","facial recognition"],
+      "summary":"Collection needs a stated, legitimate purpose. The amount of personal information should fit that purpose.",
+      "question":"Which personal details does the service need for the stated purpose?"
+    },
+    {
+      "id":"lawful-basis", "source":"dpa", "section":"Sec. 12",
+      "title":"Basis for processing",
+      "categories":["tracking","sale","sharing","training","location","sensitive"],
+      "requires":["personal"],
+      "terms":["processing","process","consent","legal basis","lawful basis","contract necessity","authorize","permission","without asking"],
+      "summary":"For ordinary personal information, consent is one possible basis. Other grounds include contractual necessity and legal obligations.",
+      "question":"What basis does the service identify for this use of personal information?"
+    },
+    {
+      "id":"special-data", "source":"dpa", "section":"Secs. 3(l), 13",
+      "title":"Sensitive information",
+      "categories":["sensitive","sale","sharing","training","tracking","retention"],
+      "requires":[],
+      "terms":["medical records","health information","health data","medical history","genetic","religious affiliation","political affiliation","education records","tax returns","social security number","sensitive personal information"],
+      "summary":"Processing specified sensitive information generally requires a statutory exception, such as prior purpose-specific consent.",
+      "question":"Which exception could cover this use of sensitive information?"
+    },
+    {
+      "id":"recipients", "source":"dpa", "section":"Sec. 16(b)(2), (4)",
+      "title":"Recipients and purposes",
+      "categories":["sharing","sale","location","sensitive","tracking","training"],
+      "requires":["personal"],
+      "terms":["sell","sold","sale of","share","disclose","advertisers","marketing partners","third parties","third party","data brokers","recipients","transfer"],
+      "summary":"Notice generally covers processing purposes and recipients or recipient groups. Exceptions can apply.",
+      "question":"Who receives the personal information and for what purpose?"
+    },
+    {
+      "id":"notice-change", "source":"dpa", "section":"Sec. 16(b)",
+      "title":"Changes to privacy disclosures",
+      "categories":["changes"],
+      "requires":["privacy"],
+      "terms":["update","amend","change","modify","revise","without notice","without prior notice"],
+      "summary":"Prior notice generally applies to changes in specified processing disclosures, subject to statutory exceptions.",
+      "question":"How will users learn about changes to the stated processing practices?"
+    },
+    {
+      "id":"transfer", "source":"dpa", "section":"Sec. 21(a)",
+      "title":"Responsibility for transferred data",
+      "categories":["sharing","sale","location","sensitive","retention","training"],
+      "requires":["personal"],
+      "terms":["overseas","outside the philippines","abroad","international transfer","cross border","other countries","subprocessor","service providers","outsourced","on our behalf","third party processors"],
+      "summary":"Controllers remain accountable for information transferred for processing and need measures providing comparable protection.",
+      "question":"What safeguards protect personal information when another party processes it?"
+    },
+    {
+      "id":"erasure", "source":"irr", "section":"Rule VIII, Sec. 34(e)",
+      "title":"Erasure or blocking",
+      "categories":["deletion","retention","sharing","sale","sensitive","location","training"],
+      "requires":["personal"],
+      "terms":["delete","deletion","erasure","erase","removal","remove","request deletion","blocking","destroy","cannot be deleted"],
+      "summary":"A person may seek removal or blocking on specified grounds supported by substantial proof. Account closure alone does not guarantee complete erasure.",
+      "question":"How can a person request erasure or blocking and what grounds apply?"
+    },
+    {
+      "id":"objection", "source":"irr", "section":"Rule VIII, Sec. 34(b)",
+      "title":"Objection to processing",
+      "categories":["sale","sharing","tracking","location","training","sensitive"],
+      "requires":["personal"],
+      "terms":["direct marketing","personalized ads","targeted advertising","behavioral advertising","profiling","automated processing","opt out","object to","marketing purposes","advertising cookies"],
+      "summary":"People may object to processing, including direct marketing and profiling. Specified exceptions may allow processing to continue.",
+      "question":"How can users object to this processing and which exceptions might apply?"
+    },
+    {
+      "id":"consent-choice", "source":"consent", "section":"Secs. 7–8",
+      "title":"Separate consent for optional uses",
+      "categories":["sharing","sale","tracking","training","location","sensitive","license"],
+      "requires":["personal","consent"],
+      "terms":["condition of","must agree","must consent","required to consent","bundled","all purposes","blanket consent","additional purposes","optional processing"],
+      "summary":"When consent is the basis, processing beyond what a service needs should have a separate, specific choice.",
+      "question":"Can users decline optional processing and still use the core service?"
+    },
+    {
+      "id":"withdrawal", "source":"consent", "section":"Sec. 13",
+      "title":"Withdrawing consent",
+      "categories":["sale","sharing","tracking","training","location","sensitive","deletion"],
+      "requires":["personal","consent"],
+      "terms":["withdraw","revoke","revocation","withdrawal","irrevocable consent"],
+      "summary":"When processing relies on consent, withdrawal should generally be free and straightforward, subject to applicable limits. Other grounds may still support separate processing.",
+      "question":"How can users withdraw consent and what processing would continue?"
+    },
+    {
+      "id":"profiling", "source":"consent", "section":"Sec. 18",
+      "title":"Automated profiling",
+      "categories":["tracking","training","sharing","sensitive","location"],
+      "requires":["personal"],
+      "terms":["profiling","profile your","automated decision","automated processing","behavioral profile","credit scoring"],
+      "summary":"The guidance addresses informing people about the existence and details of profiling or automated processing of personal data.",
+      "question":"What does the service disclose about how the automated processing works?"
+    },
+    {
+      "id":"legitimate-interest", "source":"interest", "section":"Secs. 4–8",
+      "title":"Legitimate interest assessment",
+      "categories":["tracking","sale","sharing","training","location","retention"],
+      "requires":["personal"],
+      "terms":["legitimate interest","legitimate interests"],
+      "summary":"For ordinary personal information, this basis calls for assessing purpose, necessity and the balance with individual rights, and documenting the assessment.",
+      "question":"How does the controller weigh its interests against the effect on users?"
+    },
+    {
+      "id":"price", "source":"ita", "section":"Secs. 3, 23(a)",
+      "title":"Price of an online service",
+      "categories":["fees","renewal","refund"],
+      "requires":["commerce"],
+      "terms":["renew","renewal","subscription","recurring","price","monthly","billed","charge","payment","fee","paid plan"],
+      "summary":"Covered online merchants and e-retailers must indicate prices. This provision alone does not prohibit automatic renewal.",
+      "question":"Where does the merchant show the price and billing interval before purchase?"
+    },
+    {
+      "id":"remedy", "source":"ita", "section":"Secs. 3, 20",
+      "title":"Online purchase remedies",
+      "categories":["fees","refund","renewal"],
+      "requires":["remedy"],
+      "terms":["refund","non refundable","no refunds","replacement","repair","warranty","defective","malfunction","damaged item"],
+      "summary":"Covered online buyers may pursue remedies for certain defects, warranty failures or merchant liabilities. A change of mind alone does not establish eligibility under this section.",
+      "question":"What options does the merchant offer if a purchase is defective or fails its warranty?"
+    },
+    {
+      "id":"representation", "source":"consumer", "section":"Art. 50",
+      "title":"Representations in a sale",
+      "categories":["fees","renewal","refund","changes"],
+      "requires":["commerce"],
+      "terms":["undisclosed","hidden fee","advertised","previously quoted","promotional price","free trial","without disclosing","additional fees","without showing"],
+      "summary":"Deception can involve concealment or misleading representations that induce a consumer transaction. The actual offer and circumstances matter.",
+      "question":"How do the advertised offer and the charges shown at checkout compare?"
+    }
+  ]
+}

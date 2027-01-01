@@ -29,12 +29,14 @@ function createJob(data) {
   return {
     id:data.id, chars, queue:sections(chars), elapsed:0,
     report:{
-      version:"PLSS draft 1.0", requestedMode:data.mode === "deep" ? "deep" : "fast",
+      version:"PLSS draft 1.0", requestedMode:["deep","dual"].includes(data.mode) ? data.mode : "fast",
       topicPolicy:["classic","selective"].includes(data.topicPolicy) ? data.topicPolicy : "auto",
       mode:null, model:null, fallback:false, date:new Date().toISOString(),
       source:data.source, scope:"Submitted text only", truncated:Boolean(data.truncated),
       timing:{warmupMs:0, generatedTokens:0, generationMs:0, requestMs:0, tokensPerSecond:null},
       guidance:{enabled:false, topics:[], suggestedSections:0, alignedSections:0, profiles:[], fallbackSections:0},
+      verification:{model:null,ms:0,skippedSections:0,failedSections:0,supported:0,disputed:0,unavailable:0},
+      ph:{matched:0,off:0,unavailable:0,ms:0},
       characters:chars.length, covered:0, completedSections:0, pendingSections:0,
       elapsedSeconds:0, discarded:0, denialsRemoved:0, filtered:0, partial:true, limit:false, findings:[], message:""
     }
@@ -77,6 +79,8 @@ async function request(path, payload, key, signal) {
   return response.json();
 }
 
+const disputed = f => ["denied","wrong_topic","unclear"].includes(f.verification?.decision);
+
 function merge(chunk, start, end) {
   const {report} = job;
   if (chunk.model !== report.model || chunk.mode !== report.mode) return false;
@@ -87,6 +91,17 @@ function merge(chunk, start, end) {
   report.denialsRemoved += chunk.denials_removed ?? 0;
   report.filtered += chunk.filtered ?? 0;
   report.limit ||= chunk.limit;
+  const check = report.verification;
+  if (report.mode === "dual") {
+    const audit = chunk.verification;
+    if (audit?.model) check.model = audit.model;
+    if (Number.isFinite(audit?.ms)) check.ms += audit.ms;
+    if (audit?.status === "skipped") check.skippedSections++;
+    else if (audit?.status !== "complete") check.failedSections++;
+  }
+  if (chunk.ph_status === "unavailable") report.ph.unavailable++;
+  if (chunk.ph_status === "off") report.ph.off++;
+  if (Number.isFinite(chunk.ph_ms)) report.ph.ms += chunk.ph_ms;
   for (const finding of chunk.findings) {
     finding.quote_start += start;
     finding.quote_end += start;
@@ -94,10 +109,31 @@ function merge(chunk, start, end) {
       old.category === finding.category && old.quote_start === finding.quote_start &&
       old.quote_end === finding.quote_end);
     if (index < 0) report.findings.push(finding);
-    else if (report.findings[index].score === null && finding.score != null) {
-      report.findings[index] = finding;
+    else {
+      const old = report.findings[index];
+      // A repeated span cannot restore a withheld rating or its legal reference.
+      if (old.conflicting_quote) continue;
+      if (finding.conflicting_quote) {
+        report.findings[index] = finding;
+        continue;
+      }
+      if (disputed(old)) continue;
+      if (disputed(finding)) {
+        report.findings[index] = finding;
+        continue;
+      }
+      if ((old.score === null && finding.score != null) ||
+          (old.score === finding.score && finding.verification?.decision === "supported" &&
+           old.verification?.decision !== "supported")) {
+        if (!finding.ph_reference && old.ph_reference) finding.ph_reference = old.ph_reference;
+        report.findings[index] = finding;
+      } else if (!old.ph_reference && finding.ph_reference) old.ph_reference = finding.ph_reference;
     }
   }
+  check.disputed = report.findings.filter(disputed).length;
+  check.supported = report.findings.filter(f => f.verification?.decision === "supported").length;
+  check.unavailable = report.findings.filter(f => f.verification?.decision === "unavailable").length;
+  report.ph.matched = report.findings.filter(f => f.ph_reference).length;
   // Count a section once, even when it has two suggestions or repeats a topic.
   const hints = chunk.guidance;
   if (hints?.enabled === true && Array.isArray(hints.topics)) {
@@ -133,7 +169,7 @@ async function scan(key) {
       mode:report.mode || report.requestedMode, allow_fallback:!report.mode
     }, key, signal);
     signal.throwIfAborted();
-    if (!["fast","deep"].includes(prepared.mode) || !prepared.model) {
+    if (!["fast","deep","dual"].includes(prepared.mode) || !prepared.model) {
       return publish("paused", "Update required", errors[404]);
     }
     if (report.mode && (prepared.mode !== report.mode || prepared.model !== report.model)) {
@@ -149,7 +185,8 @@ async function scan(key) {
       const {start, end, depth} = queue[0];
       const done = report.completedSections;
       publish("running", "Section " + (done + 1) + " of " + (done + queue.length),
-        depth ? "Retrying a shorter passage." : "Checking clauses and supporting evidence.");
+        depth ? "Retrying a shorter passage." : report.mode === "dual" ?
+          "Scanning and checking selected findings with the second model." : "Checking clauses and supporting evidence.");
       let chunk;
       try {
         chunk = await request("analyze", {mode:report.mode, topic_policy:report.topicPolicy, text:chars.slice(start, end).join("")}, key, signal);

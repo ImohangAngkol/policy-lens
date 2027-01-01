@@ -44,7 +44,11 @@ class TopicTests(unittest.TestCase):
     def test_denial_guard_preserves_exceptions_and_mixed_practices(self):
         self.assertTrue(main.denials_only("We do not sell your personal information."))
         self.assertTrue(main.denials_only("Our company never sells customer data. We don't share your data."))
-        for text in ("We share your information.", "We do not share your data unless you agree.",
+        self.assertTrue(main.denials_only(
+            "You can cancel at any time. We do not sell your location history or disclose it to advertisers."))
+        for text in ("You can cancel at any time for a fee.", "You can cancel at any time. We sell your data.",
+                     "You may cancel at any time unless your subscription is annual.",
+                     "We share your information.", "We do not share your data unless you agree.",
                      "We do not sell your data. However, we share it.",
                      "We do not sell your data except to advertisers.",
                      "We do not sell your email address. We sell your location.",

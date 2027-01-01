@@ -2,6 +2,8 @@
 
 **Local classroom experiment · v0.9.2 · English**
 
+The same topic models run in v0.9.3. [Philippine reference retrieval](PH-REFERENCES.md) runs after scoring. The six reference texts are outside the classifier training and evaluation data described here.
+
 A classifier can recognize a paragraph about third parties even if it says the company *never* shares data. Policy Lens uses that result to ask Qwen to check the wording. Both Fast and Deep Scan receive the original text. They can still find concerns outside the training labels, including automatic renewal. The Qwen weights have stayed unchanged. See [PLSS](PLSS.md) for the separate evidence rules and testing procedure.
 
 ## Choosing a topic model

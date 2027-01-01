@@ -52,7 +52,8 @@ REVERSAL = {
 AMBIGUOUS = (r"\b(?:unless|except|however|but|only if|depending on|subject to|may be|might|"
              r"do(?:es)? not|don['’]t|never|will not|not all|not every|not always|not fully|not mandatory|"
              r"not required|not non[- ]?refundable|not refundable only|not irreversible|not binding|not only|not sell|not share|not disclose|not renew|not eligible|no full refund|not entitled|"
-             r"if|provided that|excluding|without a|not a|not automatically)\b")
+             r"if|provided that|excluding|without a|not a|not automatically|doesn['’]t|won['’]t|"
+             r"no longer|not renewed|not charged|excepting|depending upon)\b")
 
 
 def _sentences(text, left, right):
@@ -63,6 +64,37 @@ def _sentences(text, left, right):
         start = boundary.end()
     if start >= left and len(text) <= right and start < len(text):
         yield start, len(text), text[start:]
+
+
+# Look for closely comparable statements in this section. A denial about email
+# must never negate a disclosure about GPS history. Ask a reader to resolve scope.
+DISCLOSURE = re.compile(
+    r"\bwe\s+(?:(?:(?P<negative>never|do not|will not|don['’]t|won['’]t)|may|will|can)\s+)?"
+    r"(?P<verb>sell|share|disclose)\s+(?:(?:your|any|our users['’])\s+)?"
+    r"(?P<object>(?:(?:personal|account|customer|contact|user) )?(?:data|information|details)|"
+    r"email addresses|email address|phone numbers?|(?:precise )?(?:location|gps) history)\b", re.I)
+
+
+def conflicting_statement(category, text, span):
+    if category not in ("sale", "sharing"):
+        return None
+    claims = []
+    for start, end, body in _sentences(text, 0, len(text)):
+        match = DISCLOSURE.match(body)
+        if not match or re.search(r"\b(?:except|unless|if|however|but|only|subject to)\b", body, re.I):
+            continue
+        verb = match["verb"].lower()
+        if (category == "sale") != (verb == "sell"):
+            continue
+        key = (verb, match["object"].lower())
+        in_quote = start < span[1] and end > span[0]
+        claims.append((key, bool(match["negative"]), in_quote, body))
+    for key, negative, included, body in claims:
+        if included:
+            for other, denied, _, wording in claims:
+                if key == other and negative != denied:
+                    return wording
+    return None
 
 
 def _select(text, category, span, bounds):
@@ -102,6 +134,30 @@ def _unknown():
     return {"points":None, "evidence":"", "status":"insufficient"}
 
 
+# Only a complete, positive currency amount can bypass the general evidence length
+# rule. Mixing amounts, free offers, ranges and incidental charges needs a reader.
+CURRENCY = r"(?:(?<!\w)(?:PHP|USD|EUR|GBP)|[₱$€£])"
+MONEY = re.compile(
+    CURRENCY + r"[ \t\u00a0\u202f]*(?P<amount>(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?)"
+    r"(?![\w%]|[.,][0-9])", re.I)
+PRICE_QUALIFIER = re.compile(
+    r"\b(?:up to|as low as|starting (?:at|from)|at least|between|from|discount(?:ed)?|"
+    r"save|savings?|account credit|rebate|cashback|deposit|shipping|delivery|setup|activation|"
+    r"installation|registration|penalt(?:y|ies)|cancellation fee|late fee|"
+    r"no charge|free of charge|no cost|waived|one[- ]time)\b", re.I)
+
+
+def _price(body, offset, span):
+    match = MONEY.search(body)
+    if (not match or len(re.findall(CURRENCY, body, re.I)) != 1
+            or not re.search(r"[1-9]", match["amount"]) or PRICE_QUALIFIER.search(body)
+            or re.search(r"[-−–—]\s*$", body[:match.start()])
+            or re.match(r"\s*(?:[%+−–—-]|off\b|to\s+\d|or\s+\d|[.,]?\s*\d)", body[match.end():], re.I)):
+        return _unknown()
+    inside = span[0] <= offset + match.start() and offset + match.end() <= span[1]
+    return {"points": 2, "evidence": match.group(), "status": "in_quote" if inside else "nearby"}
+
+
 def _point(sentences, rules, span):
     matches = []
     for start, _, body in sentences:
@@ -136,8 +192,7 @@ def calibrate(category, text, span, bounds, verified):
     if category == "arbitration":
         impact = {3:r"\b(?:waiv(?:e|es|ing) (?:your |the |their )?right to (?:sue|a jury trial)(?: in court)?|binding arbitration)\b"}
     elif category == "renewal":
-        # No inference from "trial", the end of a term, or an unpriced subscription.
-        impact = {2:r"(?:₱|PHP|USD|\$|EUR|€|GBP|£)\s?\d+(?:[,.]\d+)*(?:\s+(?:per |each |every )?(?:day|week|month|year|monthly|annually))?(?![\d,])"}
+        impact = None
     else:
         impact = {4:SENSITIVE}
         if not re.search(SENSITIVE, main[0][2], re.I):
@@ -145,7 +200,7 @@ def calibrate(category, text, span, bounds, verified):
     control_rules = {2:MANDATORY, 1:DEADLINE, 0:r"\b(?:can|may) opt[ -]out (?:before|prior to) (?:sharing|sale|disclosure|renewal)\b"}
     recovery = REVERSAL.get(category, REVERSAL["disclosure"])
     result = {
-        "I":_point(main, impact, span),
+        "I":_price(main[0][2], main[0][0], span) if impact is None else _point(main, impact, span),
         "E":_point([main[0], *(row for row in block[1:] if re.match(CONTROL, row[2], re.I))],
                    {2:SCOPE, 1:r"\b(?:some|selected|certain) (?:members|users|accounts)\b",
                     0:r"\b(?:one[- ]time only|a single (?:transaction|instance))\b"}, span),
@@ -175,6 +230,21 @@ RECURRING = re.compile(
     r"(?:trial|plan) (?:converts?|becomes?)|automat\w* (?:charg\w*|bill\w*))\b", re.I)
 
 
+def repeated_billing_clause(item, matched):
+    """A renewal price can be mislabeled as a second, unrelated sale of data."""
+    quote = item["quote"]
+    if not re.search(r"\brenew(?:s|ed|ing|als?)?\b", quote, re.I):
+        return False
+    if not re.search(r"\b(?:subscriptions?|memberships?|plans?)\b", quote, re.I):
+        return False
+    if re.search(r"\b(?:sell\w*|sold|sales?|data|information|identifiers?|histories|history|"
+                 r"location|email|contacts?|profiles?|records?|advertisers?|brokers?)\b", quote, re.I):
+        return False
+    return any(other["category"] == "renewal"
+               and other["quote_start"] <= item["quote_start"]
+               and other["quote_end"] >= item["quote_end"] for other in matched)
+
+
 def supported_findings(matched, text):
     """Reject duplicate spans, unsupported trial renewals and standalone refund promises."""
     seen, kept = set(), []
@@ -186,6 +256,8 @@ def supported_findings(matched, text):
         cat = item["category"]
         ident = (cat, item["quote_start"], item["quote_end"])
         if ident in seen or (cat == "renewal" and trial):
+            continue
+        if cat == "sale" and repeated_billing_clause(item, matched):
             continue
         if cat == "fees" and trial_without_charge(text):
             continue

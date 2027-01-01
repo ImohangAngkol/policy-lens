@@ -1,4 +1,4 @@
-# ITE 185 · Policy Lens v0.9.2 assessment and evidence plan
+# ITE 185 · Policy Lens v0.9.5 assessment and evidence plan
 
 This document describes proposed controls and expected outcomes. Test results and peer ratings must come from the team's own evidence.
 
@@ -13,7 +13,7 @@ Estimate likelihood (L) from 1, rare, to 5, likely, and impact (I) from 1, minor
 | Asset and threat | L × I | Treatment and reason | Residual risk and checks |
 | --- | --- | --- | --- |
 | R1 · Private text sent to another service | 3 × 5 | Avoid remote inference. Require a user-selected source and local processing. | Selections and downloaded reports may contain private text. T1, T7 |
-| R2 · Decisions based on invented or misleading evidence | 4 × 5 | Mitigate through structured fields, source matching, withheld scores and expandable quotes. | A genuine quote may be misread. T2–T4, T10 |
+| R2 · Decisions based on invented or misleading evidence | 4 × 5 | Mitigate through structured fields, source matching, withheld scores and expandable quotes. | A genuine quote may be misread. T2–T4, T10, T13–T15 |
 | R3 · Access to local service by unrelated clients | 3 × 4 | Mitigate with loopback binding, host and origin checks and a temporary pairing code. | A caller with terminal access may obtain the code. T5 |
 | R4 · Model workload disrupts service | 3 × 3 | Mitigate with bounded sections, a server lock and inactivity timeout. | A running request may keep the service busy after Stop. T6, T8 |
 | R5 · Missing clauses from truncation or interrupted analysis | 4 × 4 | Mitigate with overlapping sections, resumable jobs and explicit partial status. | Hidden clauses and exceptions outside the submission may be missed. T8, T12 |
@@ -55,6 +55,9 @@ For each row record the date, tester, OS, Chrome version, model tag, commit, exp
 | T10 | Compare a finding's four supported metric values with a hand calculation. Repeat with one missing value. | Supported values add up consistently. A missing value produces Unknown. |
 | T11 | Download a sanitized report, then reload the source page or navigate to another document in that tab. | The old review clears, and the downloaded report remains available. |
 | T12 | Scan a detected fictional document exceeding the capture limit. Then highlight the omitted portion separately. | The truncated review stays partial even if every captured character was processed. The selection can be assessed independently. |
+| T13 | Compare the same verified finding with [Philippine references](PH-REFERENCES.md) enabled and disabled. Repeat with an unsupported category, an invented quotation and an unavailable source library. | Only a matching verified finding can gain a reference. Its rating and evidence are unchanged. The question and the linked provision are distinct. A missing library leaves the scan usable. |
+| T14 | Replace ₱250 in the fictional renewal clause with PHP 250 and ₱250.00. Repeat with a range and no currency. | The three clear prices give the same impact. Ambiguous prices leave it unknown. |
+| T15 | Compare Fast Scan with [Cross-check](CROSS-CHECK.md) on a high-risk example, a clear medium renewal, a disputed disclosure and an unavailable 4B reviewer. | Only eligible findings go to the 4B reviewer. Disputes retain the original quote with the score withheld. A failed second pass displays a warning. Record both elapsed times. |
 
 **Prior incident.** On 24 December 2026 an exported scan recorded 0 of 6,270 characters processed. The matching Ollama log showed a 60.12-second startup and cancellation after two minutes. This was consistent with the original 120-second timeout. The later design separates startup, streams generation with a 300-second inactivity timeout and subdivides eligible failures. Retest with a fictional document of comparable length. Record cold and warm timings, coverage and recovery.
 

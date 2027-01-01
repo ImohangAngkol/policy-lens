@@ -78,7 +78,7 @@ def compare(out, modes, extra, examples, paired, topic_policy="auto"):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--out", required=True, type=Path)
-    cli.add_argument("--modes", nargs="+", choices=main.MODELS, default=["fast", "deep"])
+    cli.add_argument("--modes", nargs="+", choices=[*main.MODELS, "dual"], default=["fast", "deep"])
     cli.add_argument("--extra", action="store_true", help="Include three alternate phrasings.")
     cli.add_argument("--examples", type=Path, help="Use the existing fictional examples.json only")
     cli.add_argument("--guided-only", action="store_true")
